@@ -25,7 +25,7 @@ constexpr const char* IDENTIDADE = "S3-SIMULADOR-MOTOR";
 constexpr uint8_t PIN_CURSOR_ADC = 4;    // ADC: cursor W (VR1 furo 2), ligado DIRETO (C3+ = 3,3 V, sem divisor)
 constexpr uint8_t PIN_PWM_IN = 5;        // OPCIONAL, diagnóstico: PWM do DevKit (GPIO25) ligado direto. Pull-down interno
 constexpr uint8_t PIN_CON1_OP = 6;       // saída push-pull: OP do CON1 (-> R23 -> base do Q3). ALTO = pulso do sensor
-constexpr uint8_t PIN_RELE_IN = 7;       // entrada: "placa energizada" = GPIO26 do DevKit (comando do relé K1). Pull-down
+constexpr uint8_t PIN_RELE_IN = 7;       // entrada: GPIO26 do DevKit; K1 fechado = nível baixo. Pull-up
 constexpr uint8_t PIN_UART_TX = 17;      // OPCIONAL: UART1 mestre -> RX2 (GPIO16) do DevKit (modo REMOTO)
 constexpr uint8_t PIN_UART_RX = 18;      // OPCIONAL: UART1 mestre <- TX2 (GPIO17) do DevKit
 
@@ -63,6 +63,22 @@ constexpr uint32_t PLANTA_TICK_US = 250;       // us - passo da planta e do gera
 constexpr uint32_t TICKS_POR_MS = 1000 / PLANTA_TICK_US;  // ticks por milissegundo (lógica de 1 ms roda a cada N ticks)
 constexpr uint32_t PULSO_ALTO_TICKS = 4;       // ticks com OP em nível alto por pulso (1 ms)
 constexpr float RPM_MAX_SIMULADO = 6600.0f;    // rpm - máximo do motor no manual, p. 7
+
+// ---------------------------------------------------------------------------
+// FAIXAS DO SELETOR E CARGA (PROVISÓRIO até medir o botão e a planta real)
+// ---------------------------------------------------------------------------
+constexpr uint8_t FAIXAS_SELETOR = 13;         // faixa 0 + 12 velocidades; Pulse usa o teto da faixa 12
+constexpr float POSICAO_MORTA_MAX = 0.05f;     // fração - abaixo disso o botão permanece parado
+constexpr float CARGA_MAX_PCT = 100.0f;        // % - limite do comando CARGA:x
+constexpr float QUEDA_RPM_CARGA_MAX = 0.30f;   // fração - queda máxima de RPM em 100 % de carga
+constexpr float FATOR_CORRENTE_CARGA_MAX = 0.50f; // fração - aumento máximo de corrente em 100 % de carga
+constexpr float R_MOTOR_SIM_OHM = 7.0f;        // ohm - resistência provisória do motor (manual p. 17)
+constexpr float V_MOTOR_SIM_MIN_V = 20.0f;     // V - terminal M1/M2 na faixa baixa (manual p. 15)
+constexpr float V_MOTOR_SIM_MAX_V = 40.0f;     // V - terminal M1/M2 no topo (manual p. 15)
+constexpr uint32_t HALL2_PWM_FREQ_HZ = 1000;   // Hz - portadora para o nível baixo não nulo, com RC externo
+constexpr uint8_t HALL2_PWM_BITS = 8;          // bits - resolução da portadora HALL2
+constexpr uint8_t HALL2_PWM_CHANNEL = 7;       // canal LEDC reservado ao sinal HALL2
+constexpr uint8_t HALL2_DUTY_BAIXO = 77;       // contagens/255 ≈ 30 % do nível alto
 
 // ---------------------------------------------------------------------------
 // ENTRADA DA POSIÇÃO DO "BOTÃO" (BANCO_DE_PROVAS)

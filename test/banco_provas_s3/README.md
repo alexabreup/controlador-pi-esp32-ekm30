@@ -49,6 +49,18 @@ O W real pode ficar um pouco diferente: o RC (47 kΩ / 1 µF, com R21 de 10 kΩ)
 
 O motor simulado segue o fato do manual de serviço: **6600 rpm máximos** (Rev. 01, jul/2024, p. 7). A frequência do sensor é calculada por `Hz = RPM × PPR / 60`, e `STATUS`/`STATS` mostram as `bordas/s` geradas. O `PPR` inicial é 1 apenas como valor **PROVISÓRIO**, porque o manual não informa o PPR real.
 
+### Faixas do seletor
+
+O banco usa uma tabela provisória de 13 faixas: faixa 0 parada e faixas 1 a 12 com RPM de `6600 × faixa / 12`. Abaixo de 5% da posição há zona morta; acima dela a posição escolhe a faixa mais próxima. A faixa 12 e o Pulse usam o teto de 6600 rpm. A planta interna é de primeira ordem com `TAU` configurável e a carga reduz a referência de RPM.
+
+`CARGA:x` aceita 0 a 100%. A simulação aplica queda máxima de 30% na RPM e eleva a corrente por um fator máximo de 50%. A corrente é exibida como `[SIMULADO]` e segue:
+
+`I_motor = V_motor / 7 ohm × (1 + 0,5 × carga/100)`
+
+com `V_motor` variando provisoriamente de 20 a 40 V conforme a RPM. Esses valores são coerentes com o manual, mas continuam sujeitos à medição.
+
+`SINAL:QUADRADO` mantém o OP digital atual. `SINAL:HALL2` usa PWM de aproximadamente 30% no repouso e 100% durante o pulso. Para reproduzir a hipótese HALL2 no condicionamento, deve haver RC/divisor no GPIO6 antes do Q3; sem esse filtro, a portadora PWM também será observada como bordas pelo DevKit.
+
 | Comando | Efeito |
 |---|---|
 | `STATUS`, `STATS`, `CSV` | estado da placa simulada, W, posição, rpm; contadores; linha CSV |
@@ -82,7 +94,7 @@ Rode os comandos do DevKit pelo console (COM4) ou pelo painel em `http://192.168
 
 ## Não cobre (pendente)
 
-- Mapa real "posição do VR1 → velocidade" da placa Electrolux e a faixa "Pulse". A simulação é linear.
+- Mapa real "posição do VR1 → velocidade" da placa Electrolux e a faixa "Pulse": as 13 faixas atuais ainda são PROVISÓRIAS.
 - `PPR` real do sensor e tipo do sensor do CON1 (Hall ou bobina): o gerador é quadrado e ideal.
-- Frequência máxima do OP limitada a cerca de 500 Hz pelo passo de 1 ms.
-- Corrente do motor (SCT-013): não simulada. O DevKit mostra `SCT_INVALIDO`, o que é esperado.
+- A forma HALL2 ainda é uma aproximação por PWM+RC; o PPR real e os níveis do sensor precisam ser medidos.
+- A corrente do motor no banco é informativa e SIMULADA; não substitui a medição do SCT real.

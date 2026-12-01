@@ -17,7 +17,8 @@
  *
  * Comandos pela serial USB (115200), um por linha:
  *   STATUS | STATS | CSV | RPM:x | PPR:x | K:x | TAU:x
- *   PWM_INPUT:CURSOR | PWM_INPUT:DIRETO | DAQ:ON | DAQ:OFF (DAQ a 20 Hz, valores equivalentes SIMULADOS)
+ *   PWM_INPUT:CURSOR | PWM_INPUT:DIRETO | CARGA:x | SINAL:QUADRADO|HALL2
+ *   DAQ:ON | DAQ:OFF (DAQ a 20 Hz, valores equivalentes SIMULADOS)
  *   UART:ON | UART:OFF | REL:AUTO | REL:IGNORA | ZERO:ON | ZERO:OFF
  *   FALHA:nome | FALHA:LIMPA
  *   TESTE:CURSOR[:duty] | TESTE:CON1 | TESTE:UART | TESTE:TUDO
@@ -26,6 +27,7 @@
 #include <Arduino.h>
 #include <driver/gpio.h>
 #include <esp_timer.h>
+#include <math.h>
 
 #include "config.h"
 
@@ -58,6 +60,9 @@ volatile float g_cursor_v = 0.0f;   // tensão no W
 volatile float g_posicao = 0.0f;    // posição EFETIVA do botão (0..1), da entrada ativa (CURSOR ou PWM_DIRETO)
 volatile float g_posicao_cursor = 0.0f;  // posição vista pelo cursor (GPIO4): W / C3+, sempre medida
 volatile float g_op_hz = 0.0f;      // Hz - frequência gerada no OP (rpm x PPR / 60)
+volatile uint8_t g_faixa = 0;       // faixa do seletor simulada (0..12)
+volatile float g_carga_pct = 0.0f;  // % - perturbação aplicada à planta
+volatile float g_i_motor_sim_a = 0.0f; // A - corrente exclusivamente simulada
 volatile bool g_energizada = false;
 volatile bool g_em_boot = false;
 volatile bool g_travada_zero = false;
@@ -65,6 +70,7 @@ volatile uint32_t g_energizacoes = 0;
 volatile uint32_t g_partidas_travadas = 0;
 bool g_exige_zero = cfg::EXIGE_ZERO_PADRAO;
 bool g_rele_ignora = cfg::RELE_IGNORA_PADRAO;
+bool g_sinal_hall2 = false;         // false=quadrado, true=dois níveis com PWM+RC
 
 // Planta e sensor
 volatile float g_rpm = 0.0f;        // rpm simulado
@@ -206,10 +212,18 @@ void planta_tick(void*) {
             if (zero_ms >= cfg::ZERO_CONFIRMA_MS) g_travada_zero = false;  // voltou ao zero: libera
         }
 
-        // 3) Referência de rotação: posição do botão, só com a placa energizada e liberada
+        // 3) Referência de rotação: a posição escolhe uma das faixas do seletor.
+        // Abaixo da zona morta não há velocidade; acima dela, ceil(posição*12) escolhe 1..12.
+        uint8_t faixa = 0;
+        if (g_posicao > cfg::POSICAO_MORTA_MAX) {
+            faixa = static_cast<uint8_t>(ceilf(g_posicao * 12.0f));
+            if (faixa > 12) faixa = 12;
+        }
+        g_faixa = faixa;
         float ref = 0.0f;
         if (energizada && !g_em_boot && !g_travada_zero) {
-            ref = g_k_rpm_por_pct * g_posicao * 100.0f;
+            ref = cfg::RPM_MAX_SIMULADO * static_cast<float>(faixa) / 12.0f;
+            ref *= 1.0f - cfg::QUEDA_RPM_CARGA_MAX * (g_carga_pct / cfg::CARGA_MAX_PCT);
             if (ref > cfg::RPM_MAX_SIMULADO) ref = cfg::RPM_MAX_SIMULADO;
         }
         g_ref_rpm = ref;
@@ -223,6 +237,15 @@ void planta_tick(void*) {
     // 5) Sensor do motor: f = rpm * PPR / 60 (Hz). Sem energia, o sensor não é alimentado
     f_hz = g_energizada ? g_rpm * (float)g_ppr / 60.0f : 0.0f;
     g_op_hz = f_hz;
+    if (g_energizada && g_rpm > 0.0f) {
+        const float v_motor = cfg::V_MOTOR_SIM_MIN_V +
+                              (cfg::V_MOTOR_SIM_MAX_V - cfg::V_MOTOR_SIM_MIN_V) *
+                                  (g_rpm / cfg::RPM_MAX_SIMULADO);
+        g_i_motor_sim_a = (v_motor / cfg::R_MOTOR_SIM_OHM) *
+                          (1.0f + cfg::FATOR_CORRENTE_CARGA_MAX * (g_carga_pct / cfg::CARGA_MAX_PCT));
+    } else {
+        g_i_motor_sim_a = 0.0f;
+    }
     g_fase_ciclo = g_fase_ciclo + f_hz * dt_s;
     if (g_fase_ciclo >= 1.0f) {
         g_fase_ciclo = g_fase_ciclo - 1.0f;
@@ -235,7 +258,13 @@ void planta_tick(void*) {
     if (g_pulso_ticks > 0) g_pulso_ticks = g_pulso_ticks - 1;
     if (g_falha_aberto) op_alto = false;
     g_op_nivel = op_alto;
-    gpio_set_level((gpio_num_t)cfg::PIN_CON1_OP, op_alto ? 1 : 0);
+    if (g_sinal_hall2) {
+        // HALL2 exige RC externo no GPIO6: repouso ≈30 % e pulso = 100 %.
+        // Sem o RC, a portadora também aparecerá como bordas no GPIO27.
+        ledcWrite(cfg::HALL2_PWM_CHANNEL, op_alto ? 255 : cfg::HALL2_DUTY_BAIXO);
+    } else {
+        gpio_set_level((gpio_num_t)cfg::PIN_CON1_OP, op_alto ? 1 : 0);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -473,8 +502,10 @@ const char* texto_entrada() { return g_entrada_direto ? "PWM_DIRETO" : "CURSOR";
 // Valores EQUIVALENTES: SIMULADOS, didáticos. Não existe tensão de 127 V nem tensão real no motor neste banco.
 float v_rede_equivalente() { return g_energizada ? cfg::SIM_REDE_EQ_V : 0.0f; }
 float v_motor_equivalente() {
-    if (!g_energizada || g_em_boot || g_travada_zero) return 0.0f;
-    return cfg::SIM_MOTOR_MIN_V + (cfg::SIM_MOTOR_MAX_V - cfg::SIM_MOTOR_MIN_V) * g_posicao;
+    if (!g_energizada || g_em_boot || g_travada_zero || g_rpm <= 0.0f) return 0.0f;
+    return cfg::V_MOTOR_SIM_MIN_V +
+           (cfg::V_MOTOR_SIM_MAX_V - cfg::V_MOTOR_SIM_MIN_V) *
+               (g_rpm / cfg::RPM_MAX_SIMULADO);
 }
 
 const char* texto_falha_simulada() {
@@ -490,9 +521,11 @@ void imprime_status() {
     Serial.printf("BANCO_DE_PROVAS ENTRADA=%s (%s) | posicao=%.1f %% | cursor GPIO4 (REAL, medido)=%.3f V posicao_cursor=%.1f %%\n",
                   texto_entrada(), g_entrada_valida ? "valida" : "SEM SINAL", g_posicao * 100.0f, g_cursor_v,
                   g_posicao_cursor * 100.0f);
-    Serial.printf("IDENTIDADE=%s | PLACA %s | ref=%.0f rpm rpm_simulada=%.1f | OP=%.2f Hz | bordas/s=%lu | PPR=%u K=%.2f TAU=%.2f s\n",
-                  cfg::IDENTIDADE, texto_placa(), g_ref_rpm, g_rpm, g_op_hz,
+    Serial.printf("IDENTIDADE=%s | PLACA %s | faixa=%u | ref=%.0f rpm rpm_simulada=%.1f | OP=%.2f Hz | bordas/s=%lu | PPR=%u K=%.2f TAU=%.2f s\n",
+                  cfg::IDENTIDADE, texto_placa(), (unsigned)g_faixa, g_ref_rpm, g_rpm, g_op_hz,
                   (unsigned long)g_bordas_s, g_ppr, g_k_rpm_por_pct, g_tau_s);
+    Serial.printf("      carga=%.1f %% i_motor_sim=%.3f A [SIMULADO] sinal=%s\n", g_carga_pct,
+                  g_i_motor_sim_a, g_sinal_hall2 ? "HALL2" : "QUADRADO");
     char pwm_txt[48];
     if (!g_pwm_valido) snprintf(pwm_txt, sizeof(pwm_txt), "sem sinal");
     else if (g_pwm_nivel_fixo) snprintf(pwm_txt, sizeof(pwm_txt), "%.2f %% (nivel fixo alto)", g_duty_direto_pct);
@@ -521,7 +554,8 @@ void imprime_stats() {
 void imprime_daq_campos() {
     // Cabeçalho dos campos. Os marcados [SIMULADO] são escalas didáticas, nunca tensões presentes.
     Serial.println("DAQ_CAMPOS,timestamp_ms,pwm_duty_pct[REAL;nan=sem sinal],cursor_real_v[REAL],entrada_ativa,"
-                   "rpm_simulada[SIMULADO],op_level[REAL],op_hz[SIMULADO],vcc_real_v[NOMINAL],"
+                   "faixa,rpm_simulada[SIMULADO],op_level[REAL],op_hz[SIMULADO],bordas_s[SIMULADO],"
+                   "carga_pct[SIMULADO],i_motor_sim_a[SIMULADO],sinal,vcc_real_v[NOMINAL],"
                    "vcc_equivalente_v[SIMULADO],tensao_motor_equivalente_v[SIMULADO],ppr,energizada,falha_simulada");
 }
 
@@ -529,10 +563,11 @@ void imprime_daq() {
     const bool pwm_ok = pwm_direto_presente();
     const float pwm = pwm_ok ? g_duty_direto_pct : NAN;
     // vcc_real_v: 3V3 nominal do banco (não há canal de medição do rail)
-    Serial.printf("DAQ,%lu,%.3f,%.3f,%s,%.1f,%d,%.2f,%.2f,%.1f,%.1f,%u,%d,%s\n",
-                  (unsigned long)millis(), pwm, g_cursor_v, texto_entrada(), g_rpm, g_op_nivel ? 1 : 0,
-                  g_op_hz, cfg::C3_MAIS_V, v_rede_equivalente(), v_motor_equivalente(),
-                  (unsigned)g_ppr, g_energizada ? 1 : 0, texto_falha_simulada());
+    Serial.printf("DAQ,%lu,%.3f,%.3f,%s,%u,%.1f,%d,%.2f,%lu,%.1f,%.3f,%s,%.2f,%.1f,%.1f,%u,%d,%s\n",
+                  (unsigned long)millis(), pwm, g_cursor_v, texto_entrada(), (unsigned)g_faixa, g_rpm,
+                  g_op_nivel ? 1 : 0, g_op_hz, (unsigned long)g_bordas_s, g_carga_pct, g_i_motor_sim_a,
+                  g_sinal_hall2 ? "HALL2" : "QUADRADO", cfg::C3_MAIS_V, v_rede_equivalente(),
+                  v_motor_equivalente(), (unsigned)g_ppr, g_energizada ? 1 : 0, texto_falha_simulada());
 }
 
 void trata_linha(String l) {
@@ -549,6 +584,22 @@ void trata_linha(String l) {
     else if (l == "CSV") Serial.printf("%lu,%s,%.3f,%.2f,%.1f,%.1f\n", (unsigned long)millis(), texto_placa(), g_cursor_v,
                                        g_posicao * 100.0f, g_ref_rpm, g_rpm);
     else if (l.startsWith("RPM:")) g_rpm_alvo = l.substring(4).toFloat();
+    else if (l.startsWith("CARGA:")) {
+        float carga = l.substring(6).toFloat();
+        if (carga < 0.0f) carga = 0.0f;
+        if (carga > cfg::CARGA_MAX_PCT) carga = cfg::CARGA_MAX_PCT;
+        g_carga_pct = carga;
+    } else if (l == "SINAL:QUADRADO") {
+        g_sinal_hall2 = false;
+        ledcDetachPin(cfg::PIN_CON1_OP);
+        gpio_set_level((gpio_num_t)cfg::PIN_CON1_OP, LOW);
+        Serial.println("SINAL=QUADRADO");
+    } else if (l == "SINAL:HALL2") {
+        g_sinal_hall2 = true;
+        ledcSetup(cfg::HALL2_PWM_CHANNEL, cfg::HALL2_PWM_FREQ_HZ, cfg::HALL2_PWM_BITS);
+        ledcAttachPin(cfg::PIN_CON1_OP, cfg::HALL2_PWM_CHANNEL);
+        Serial.println("SINAL=HALL2 (exige RC/divisor no GPIO6)");
+    }
     else if (l.startsWith("PPR:")) {
         const int v = l.substring(4).toInt();
         if (v >= 1 && v <= cfg::PPR_MAX) g_ppr = (uint8_t)v;
