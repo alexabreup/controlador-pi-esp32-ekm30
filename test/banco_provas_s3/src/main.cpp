@@ -5,7 +5,9 @@
  * Electrolux real enxergaria. Não toca em rede elétrica.
  *  - lê o cursor W (GPIO4): posição do "botão" = W / C3+ (ratiométrico, como um potenciômetro);
  *  - simula a energização pelo relé K1 (GPIO7 = GPIO26 do DevKit), o boot da placa e a regra
- *    "o botão precisa estar no zero ao energizar";
+ *    "o botão precisa estar no zero ao energizar". Polaridade: o módulo de 4 relés do DevKit
+ *    tem entrada IN ativa em nível BAIXO, então GPIO26 em BAIXO = K1 fechado = placa
+ *    energizada (o GPIO7 usa pull-up: ALTO ou fio ausente = K1 aberto = desenergizada);
  *  - simula a planta (primeira ordem) e gera o OP do sensor do CON1 (GPIO6, push-pull, ALTO = pulso),
  *    que chega ao GPIO27 do DevKit pelo Q3 e pelo U3 (sinal invertido: OP alto -> GPIO27 baixo);
  *  - ENTRADA da posição do botão (PWM_INPUT:DIRETO, padrão, ou PWM_INPUT:CURSOR):
@@ -170,8 +172,10 @@ void planta_tick(void*) {
             g_posicao = g_posicao_cursor;
         }
 
-        // 1) Energização pelo relé K1 (a placa real só "existe" com o relé fechado)
-        const bool energizada = g_rele_ignora || gpio_get_level((gpio_num_t)cfg::PIN_RELE_IN);
+        // 1) Energização pelo relé K1: o módulo de relés do DevKit é ativo em nível BAIXO
+        //    (RELE_ATIVO_ALTO = false no include/config.h do nó). GPIO26 em BAIXO = K1 fechado
+        //    = placa energizada; ALTO ou fio ausente (pull-up) = K1 aberto = desenergizada.
+        const bool energizada = g_rele_ignora || (gpio_get_level((gpio_num_t)cfg::PIN_RELE_IN) == 0);
         if (energizada && !energizada_ant) {  // acabou de energizar: boot do microcontrolador da placa
             boot_ms = cfg::BOOT_PLACA_MS;
             g_em_boot = true;
@@ -494,7 +498,7 @@ void imprime_status() {
     else if (g_pwm_nivel_fixo) snprintf(pwm_txt, sizeof(pwm_txt), "%.2f %% (nivel fixo alto)", g_duty_direto_pct);
     else snprintf(pwm_txt, sizeof(pwm_txt), "%.2f %% a %.0f Hz", g_duty_direto_pct, g_pwm_freq_hz);
     Serial.printf("      GPIO7(rele)=%s exige_zero=%s energizacoes=%lu travadas=%lu pwm_direto(GPIO5)=%s bordas=%lu\n",
-                  g_rele_ignora ? "IGNORADO" : (gpio_get_level((gpio_num_t)cfg::PIN_RELE_IN) ? "FECHADO" : "ABERTO"),
+                  g_rele_ignora ? "IGNORADO" : (gpio_get_level((gpio_num_t)cfg::PIN_RELE_IN) ? "ABERTO" : "FECHADO"),
                   g_exige_zero ? "SIM" : "NAO", (unsigned long)g_energizacoes, (unsigned long)g_partidas_travadas,
                   pwm_txt, (unsigned long)g_bordas_pwm);
     Serial.printf("      SIMULADO: vcc_equivalente=%.0f V (3,3 V do banco = 127 V didatico) motor_equivalente=%.1f V. Nao ha tensao real de 127 V.\n",
@@ -577,7 +581,10 @@ void setup() {
     pinMode(cfg::PIN_CON1_OP, OUTPUT);
     digitalWrite(cfg::PIN_CON1_OP, LOW);
 
-    pinMode(cfg::PIN_RELE_IN, INPUT_PULLDOWN);  // sem fio = placa desenergizada
+    // Comando do relé K1 (GPIO26 do DevKit, ligado ao GPIO7): o módulo de 4 relés tem entrada IN
+    // ativa em nível BAIXO (datasheet .docs/Four-Channel-Relay-Module-Datasheet.pdf). GPIO26 em
+    // BAIXO = K1 fechado = placa energizada; ALTO (ou fio ausente, com pull-up) = K1 aberto.
+    pinMode(cfg::PIN_RELE_IN, INPUT_PULLUP);  // sem fio = nível ALTO = placa desenergizada (seguro)
     pinMode(cfg::PIN_PWM_IN, INPUT_PULLDOWN);   // sem fio = sem PWM (não flutua)
     attachInterrupt(digitalPinToInterrupt(cfg::PIN_PWM_IN), isr_pwm, CHANGE);
 

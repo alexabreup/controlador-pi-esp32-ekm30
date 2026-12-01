@@ -2,7 +2,7 @@
   "id": "FEAT-001",
   "type": "fix",
   "description": "Corrigir a falha de boot (LED amarelo → desligamento → rearme obrigatório). Causa raiz: o DevKit comanda o módulo de relés por GPIO26 com RELE_ATIVO_ALTO = false (relé FECHADO = nível BAIXO), mas o S3-SIMULADOR-MOTOR (test/banco_provas_s3) lê o GPIO7 com INPUT_PULLDOWN e considera nível ALTO = placa energizada. No LIGA, o GPIO26 cai para BAIXO, o S3 entende DESENERGIZADA, para de gerar OP, o nó sobe o duty (ff em malha aberta), rpm = 0 por 3 s com relé fechado e duty > 10 % → FALHA_SEM_ROTACAO (só sai por REARMA). Correção: inverter o sentido no firmware do S3 (pull-up; nível BAIXO = energizada), atualizar o texto de STATUS e o README do banco. Também inicializar o repositório git (não existe ainda) com o commit da baseline, pois o usuário exige commit ao fim de cada tarefa.",
-  "status": "pending",
+  "status": "completed",
   "steps": [
     "git init no diretório raiz do projeto (c:\\Users\\alxab\\Documents\\senai_6-sem_2026\\print-6sem\\print-6\\controlador-pi-esp32-ekm30), conferir que .gitignore cobre .pio/, git add do restante e commit 'Baseline: no EKM30 antes do fix-boot-motor'. Rodar antes pio test -e native (160 casos) e pio run -e esp32dev para registrar a baseline verde.",
     "Em test/banco_provas_s3/src/main.cpp, setup(): trocar pinMode(cfg::PIN_RELE_IN, INPUT_PULLDOWN) por INPUT_PULLUP (fio ausente = HIGH = desenergizada, seguro).",
@@ -25,5 +25,5 @@
     "cd test\\banco_provas_s3; pio run -e esp32s3 → SUCCESS"
   ],
   "blocked_reason": null,
-  "findings": ""
+  "findings": "Concluída em 2 commits: 'Baseline: no EKM30 antes do fix-boot-motor' (git init, 103 arquivos; baseline verde: pio test -e native 160/160 PASSED e pio run -e esp32dev SUCCESS) e 'F1: corrige inversao do comando do rele K1 no simulador S3' (main.cpp do banco_provas_s3: INPUT_PULLUP no GPIO7, energizada = nivel BAIXO ou REL:IGNORA, texto do STATUS invertido, comentário de polaridade no topo; README.md do banco atualizado com 'comando de K1 ativo em BAIXO' na linha GPIO7<->GPIO26 e nota 'Relé fechado = GPIO26 LOW'). Pós-mudança: pio run -e esp32dev SUCCESS, pio test -e native 160/160 PASSED, pio run -e esp32s3 (banco_provas_s3) SUCCESS. Passos posteriores devem saber: (1) o README.md RAIZ ainda diz na tabela de pinos que o GPIO26 é 'Ativo ALTO', o que CONTRADIZ include/config.h (RELE_ATIVO_ALTO = false, módulo ativo em BAIXO) — corrigir em FEAT de documentação, não mexi porque está fora dos passos desta FEAT; (2) o relatório .agents/tasks/relatorio-kiro-fidelizacao-ekm30.md cita GPIO7<->GPIO26 SEM polaridade, por isso o passo 6 (nota 'ativo em BAIXO') não se aplicou; (3) teste físico em bancada NÃO foi executado (só compilação): verificar ao ligar que com o DevKit desligado o STATUS do S3 mostra GPIO7 ABERTO e ao LIGA mostra FECHADO com a rpm simulada crescendo; (4) a causa raiz da FALHA_SEM_ROTACAO no boot era o S3 entendendo LOW = desenergizada, então o nó abria ff em malha aberta sem OP por 3 s; a correção é somente no lado do S3, o firmware do nó não mudou."
 }
