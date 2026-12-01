@@ -621,6 +621,11 @@
       mu.hidden = false;
       mu.className = 'notice notice-danger';
       mu.textContent = 'Timeout na UART2: último CMD válido há ' + idade + ' ms (CMD=' + u.cmd + ', TEL=' + u.tel + ', CRC=' + u.crc + ').';
+    } else if (t.modo === 'LOCAL' && ((u.bytes || 0) > 0 || (u.desc || 0) > 0 || (u.err || 0) > 0)) {
+      mu.hidden = false;
+      mu.className = 'notice notice-info';
+      mu.textContent = 'Ruído na UART (GPIO16): ' + (u.bytes || 0) + ' bytes recebidos, ' +
+        (u.desc || 0) + ' descartados, CRC=' + (u.crc || 0) + '.';
     } else {
       mu.hidden = true;
     }

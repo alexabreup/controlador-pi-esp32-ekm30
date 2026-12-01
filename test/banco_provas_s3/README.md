@@ -92,6 +92,8 @@ Rode os comandos do DevKit pelo console (COM4) ou pelo painel em `http://192.168
    - Sobre-rotação: `K:150` no S3 e, no DevKit, `CAL:ON` e `DUTY:60`. A rpm passa de 7000 (≈ 8600) e o DevKit vai a FALHA SOBRE_ROTACAO.
    - Ao fim: `FALHA:LIMPA` e `K:66` no S3, e `REARMA` no DevKit.
 
+9. **PPR:** mantenha `PPR:1` no S3 e no DevKit como valor provisório. Compare `STATUS` dos dois lados em baixa rotação e a 6600 rpm: com PPR=1, a referência é `Hz`/bordas/s ≈ 110 no teto. Se houver divergência, aplique `PPR:x` nos dois lados. Não aumente o RPM máximo para contornar sobre-rotação; investigue PPR, ruído e GPIO27.
+
 ## Não cobre (pendente)
 
 - Mapa real "posição do VR1 → velocidade" da placa Electrolux e a faixa "Pulse": as 13 faixas atuais ainda são PROVISÓRIAS.

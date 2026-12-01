@@ -24,7 +24,7 @@ A spec está em `.kiro/specs/no-motor-ekm30/` (requisitos EARS, design, tarefas)
 |------|--------|---------|------------|
 | 25 | PWM do comando de velocidade (LEDC, 1 kHz, 12 bits) | saída | 470 Ω → LED do PC817 U2. Nível baixo = estado seguro. Cursor ≈ 4,9 V × duty |
 | 27 | Rotação (captura de período MCPWM, borda de descida) | entrada | Coletor do PC817 U3, pull-up externo 10 kΩ a 3,3 V. Sinal invertido |
-| 26 | Relé K1 | saída | Ativo ALTO. Padrão: desligado |
+| 26 | Relé K1 | saída | Ativo BAIXO. GPIO26 = LOW fecha K1; padrão HIGH, desligado |
 | 33 | Bomba peristáltica (MOSFET IRLZ44N) | saída | Ativo ALTO. Padrão: desligada |
 | 34 | SCT-013 condicionado (ADC1_CH6, I2S0 + DMA) | entrada | 1,65 V de polarização, 10 A/V com 3 voltas |
 | 16 / 17 | UART2 RX / TX para o ESP32-S3 | entrada / saída | 921600 bps 8N1, GND comum. O S3 usa TX = GPIO17 e RX = GPIO18 |
@@ -61,11 +61,13 @@ $env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
 pio test -e native                 # testes Unity da lógica pura (160 casos)
 pio run -e esp32dev                # compila o firmware
 pio run -e esp32dev -t upload      # grava o firmware
-pio run -e esp32dev -t uploadfs    # grava a interface web (LittleFS, pasta data/)
+pio run -e esp32dev -t uploadfs    # grava a interface web atual (LittleFS, pasta data/)
 pio device monitor                 # console, 115200
 ```
 
 `pio run -t buildfs` gera a imagem do LittleFS sem placa. Regravar o firmware não apaga o sistema de arquivos e o `uploadfs` não apaga a calibração (NVS).
+
+Depois de atualizar `data/` é obrigatório executar `pio run -e esp32dev -t uploadfs`; a placa pode continuar servindo o `app.js` antigo mesmo após o upload do firmware. “UART sem retorno” é falha somente em modo REMOTO. Em LOCAL, bytes inválidos aparecem apenas como aviso informativo de ruído na UART (GPIO16); com a linha ociosa não há aviso.
 
 Estrutura: `include/config.h` (todas as constantes), `lib/logica/` (lógica pura: PI, ff, captura, protocolo, regras de falha, pulso da bomba, estatísticas), `src/` (módulos de hardware e tarefas), `data/` (interface), `test/test_logica/`, `tools/`.
 
@@ -86,6 +88,7 @@ Conecte-se ao Wi-Fi **EKM30-Bancada** e abra **http://192.168.4.1**. Com rede lo
 - **Painel:** rpm medida × alvo, duty, corrente, estado, falhas, Kp/Ki, bomba acumulada, nível DC do SCT, LEDs espelhados, quadro **Determinismo** (jitter mín/médio/máx, atraso, WCET, prazos perdidos, UART recebidos/perdidos/CRC) e gráfico de 60 s (alvo, medida e duty).
 - **Comando:** LIGAR, DESLIGAR, VEL 1, VEL 2, rpm direto, PARADA DE EMERGÊNCIA, REARMAR, modo LOCAL/REMOTO e pulso de teste da bomba. Heartbeat automático de 500 ms; se o WebSocket cair aparece um aviso em destaque.
 - **Calibração:** duty manual em passos de 0,5 %, registro de pares (duty, rpm) e geração da tabela ff(), salvar VEL 1/VEL 2, PPR, duty máximo, rpm máximo, Kp, Ki, corrente máxima, **degrau de rpm** (CSV a 50 Hz), exportar registro do painel e o histograma de jitter (CSV).
+- **Seletor:** NIVEL 0..12 corresponde a 12 velocidades e `PULSE` é momentâneo. O alvo e a planta permanecem limitados a 6600 rpm. A proteção térmica aplica 10 min de operação acima do limiar de duty e exige 20 min de resfriamento.
 
 Mantenha a aba em primeiro plano com a máquina ligada em modo LOCAL: o navegador reduz os temporizadores de abas em segundo plano e o homem-morto desliga o motor com segurança.
 
@@ -268,6 +271,8 @@ Um segundo ESP32-S3 roda um **banco de provas** que simula a placa da batedeira 
 4. **Modo REMOTO** (`MODO:REMOTO` com a máquina desligada): o S3 passa a comandar. Confirme estado, relé e rpm_alvo vindos do CMD, e os LEDs seguindo o código do CMD (Tabela 11).
 5. **Falhas:** use `FALHA:nome` no S3 (consulte os nomes aceitos no firmware dele) e confira no DevKit as falhas sem rotação, sobre-rotação, perda de comunicação (desligue o fio do TX do S3: em 150 ms deve ir a FALHA com o bit 3) e o rearme só pela borda de subida do bit.
 6. Meça o determinismo com o enlace ativo (procedimento acima) e repita com `esp32dev_esptimer`.
+
+**Calibração e conferência de PPR (banco S3).** Use `PPR:1` nos dois lados como valor provisório. Em velocidade baixa e estável, compare no `STATUS` do S3 e no `STATUS` do DevKit a rpm, `Hz` e `bordas/s`. No teto de 6600 rpm, PPR=1 deve produzir aproximadamente 110 bordas/s (`Hz = rpm × PPR / 60`). Se divergir, corrija com `PPR:x` **nos dois lados** e repita. Nunca eleve `RPM_MAX` para mascarar sobre-rotação: verifique PPR divergente, ruído e a ligação do GPIO27. O comando de K1 é ativo baixo: GPIO26 LOW = fechado/energizado e HIGH = aberto/seguro.
 ## Primeiro teste, sem o motor (canal 1)
 
 1. Contatos do relé K1 **sem carga**. Alimente os 5,14 V do VR1 com fonte de bancada isolada (preferível) ou energize a placa só com DR de 30 mA, lâmpada em série e motor desconectado.
@@ -279,7 +284,7 @@ Um segundo ESP32-S3 roda um **banco de provas** que simula a placa da batedeira 
 
 Valores iniciais **provisórios** (marcados assim na interface): VEL 1 = 1500 rpm a 20 %, VEL 2 = 3000 rpm a 35 %.
 
-1. **PPR.** Com tacômetro externo, leia a rpm real em um ponto estável. `PPR = (Hz × 60) / rpm_real`, arredondado. O painel mostra Hz, período médio e bordas/s. Grave em PPR.
+1. **PPR.** Com tacômetro externo, leia a rpm real em um ponto estável. `PPR = (Hz × 60) / rpm_real`, arredondado. No banco S3, compare `STATUS` dos dois lados; com PPR=1 são esperadas aproximadamente 110 bordas/s a 6600 rpm. Grave o mesmo `PPR:x` no S3 e no DevKit. Nunca aumente `RPM_MAX` para corrigir divergência.
 2. **Tabela ff() (rpm → duty).** Aba Calibração: **Entrar**, suba o duty em passos de 0,5 %, espere a rotação estabilizar e clique **Registrar ponto**. Faça de 4 a 8 pontos de baixa a alta rotação, depois **Gerar e salvar ff()** (o duty deve crescer com a rpm). `PONTO`, `FF:SALVA` e `FF:LIMPA` fazem o mesmo no console.
 3. **VEL 1 e VEL 2.** Compare com o botão original da batedeira (tacômetro), leve o duty até a mesma rpm e use **Salvar como VEL 1/2**: grava duty e rpm atual.
 4. **Corrente.** Confira `ADC_V_FUNDO` (3,3 V nominal; a atenuação de 12 dB é não linear nas pontas) e o ganho `SCT_GANHO_A_POR_V` com uma carga conhecida; ajuste o limite de sobrecorrente. A janela de RMS se ajusta sozinha à **taxa real do ADC**: o firmware conta as amostras do I2S entre timestamps de `esp_timer_get_time()` em janelas de 1 s e usa `N = round(adc_taxa_hz × 0,1)`, limitado entre 150 e 250 (nominal 200 a 2 kHz, 6 ciclos de 60 Hz). `adc_taxa_hz` e `N` aparecem em `STATS` e no painel; a taxa é a média das 4 últimas janelas, porque o DMA entrega blocos de 1024 amostras. Se `adc_taxa_hz` ficar longe de 2000 Hz (bruta longe de 20000), confira a configuração do I2S.

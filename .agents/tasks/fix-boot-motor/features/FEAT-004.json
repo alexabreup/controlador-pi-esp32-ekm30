@@ -2,7 +2,7 @@
   "id": "FEAT-004",
   "type": "fix",
   "description": "Aviso 'uart sem retorno' no painel: já está condicionado ao modo REMOTO em data/app.js (linha ~597), mas falta o ramo do LOCAL — bytes_rx crescendo devem virar aviso informativo de ruído no GPIO16, e nenhum aviso deve aparecer em LOCAL com a linha ociosa. A placa do usuário ainda roda o app.js antigo, por isso a mensagem persistia: o roteiro de regravação do LittleFS (uploadfs) precisa estar no README. Além disso: roteiro de calibração/conferência de PPR (STATUS, Hz, bordas/s; NUNCA elevar RPM_MAX para 'resolver' sobre-rotação), atualização do README principal e do .kiro/specs/no-motor-ekm30/tasks.md com as tarefas novas, e verificação final de todos os builds. Depende de FEAT-001/002/003 concluídos (integra a documentação deles).",
-  "status": "pending",
+  "status": "completed",
   "steps": [
     "data/app.js, bloco do msg-uart (~linha 596-630): acrescentar o ramo 'else if (t.modo === \"LOCAL\" && (u.bytes > 0))' antes do else final — aviso informativo (classe notice-info): 'Ruído na UART (GPIO16): N bytes descartados' com u.bytes e u.desc. O aviso de sem retorno permanece só em REMOTO. Conferir que em LOCAL com bytes = 0 nenhuma mensagem aparece (mu.hidden = true).",
     "README.md: (a) seção do painel — 'uart sem retorno' só em REMOTO, ruído em LOCAL; (b) roteiro de regravação da interface: pio run -e esp32dev -t uploadfs (a mensagem antiga persistia porque a placa tinha o app.js anterior); (c) roteiro PPR: PPR:1 nos dois lados (provisório), LIGA em velocidade baixa, comparar STATUS do S3 (rpm simulada, Hz, bordas/s) com STATUS do DevKit (RPM, hz, bordas/s); com 6600 rpm e bordas/s ≈ 110, PPR = 1 confirmado; divergência se corrige com PPR:x dos DOIS lados; RPM_MAX permanece 7000 — elevar é proibido como 'correção' (a causa esperada de sobre-rotação é PPR divergente ou ruído no GPIO27); (d) nota da polaridade do comando de K1 (ativo BAIXO) na montagem com o S3; (e) 13 posições (12 velocidades + Pulse) e proteção térmica 10/20 min acima do limiar de duty.",
@@ -26,5 +26,5 @@
     "cd test\\banco_provas_s3; pio run -e esp32s3 → SUCCESS; cd ..\\supervisor_s3; pio run -e esp32s3 → SUCCESS"
   ],
   "blocked_reason": null,
-  "findings": ""
+  "findings": "Concluída: painel LOCAL informa apenas ruído quando os contadores UART crescem; uploadfs e PPR documentados; polaridade ativa-baixa, 13 posições/Pulse, proteção térmica e banco S3 documentados. Validados 176 testes nativos, esp32dev, esp32dev_banco, esp32dev_esptimer, buildfs e os dois ESP32-S3."
 }
