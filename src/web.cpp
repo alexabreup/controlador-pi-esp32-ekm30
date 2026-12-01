@@ -103,6 +103,7 @@ void montar_status(JsonDocument& d) {
     d["rele"] = st.rele_fechado;
     d["malha"] = st.malha_fechada;
     d["nivel"] = st.nivel;
+    d["pulse"] = st.pulse_ativo;
     d["rpm_alvo"] = st.rpm_alvo;
     d["rpm"] = st.rpm;
     d["rot_valida"] = st.rot_valida;
@@ -269,7 +270,8 @@ bool processar_comando(JsonVariantConst j, const char*& msg) {
     };
     static const Mapa mapa[] = {
         {"liga", seguranca::TipoCmd::LIGA},           {"desliga", seguranca::TipoCmd::DESLIGA},
-        {"nivel", seguranca::TipoCmd::NIVEL},         {"rpm", seguranca::TipoCmd::RPM},
+        {"nivel", seguranca::TipoCmd::NIVEL},         {"pulse", seguranca::TipoCmd::PULSE},
+        {"rpm", seguranca::TipoCmd::RPM},
         {"duty", seguranca::TipoCmd::DUTY},           {"cal", seguranca::TipoCmd::CAL},
         {"salva_v1", seguranca::TipoCmd::SALVA_V1},   {"salva_v2", seguranca::TipoCmd::SALVA_V2},
         {"ppr", seguranca::TipoCmd::PPR},             {"duty_max", seguranca::TipoCmd::DUTY_MAX},

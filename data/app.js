@@ -318,7 +318,7 @@
 
   // ---------- Comunicação WebSocket + Fallback REST ----------
   function enviar(cmd, valor, btnOrigem) {
-    if (cmd !== 'emerg' && cmd !== 'duty' && pendentes[cmd]) return false;
+    if (cmd !== 'emerg' && cmd !== 'duty' && cmd !== 'pulse' && pendentes[cmd]) return false;
 
     if (modoDemo) {
       iniciarPendente(cmd, btnOrigem);
@@ -687,21 +687,20 @@
 
     setDisabled('b-liga', disLiga); setDisabled('q-liga', disLiga);
     setDisabled('b-desliga', disDesliga); setDisabled('q-desliga', disDesliga);
-    setDisabled('b-vel1', disOper); setDisabled('q-vel1', disOper);
-    setDisabled('b-vel2', disOper); setDisabled('q-vel2', disOper);
+    setDisabled('q-nivel', disOper); setDisabled('b-nivel', disOper);
+    setDisabled('q-pulse', disOper); setDisabled('b-pulse', disOper);
     setDisabled('c-rpm-b', disOper); setDisabled('q-rpm-b', disOper);
     setDisabled('b-rearma', disRearma); setDisabled('q-rearma', disRearma);
     setDisabled('c-dose-b', disOper);
     setDisabled('m-local', !livre || !remoto);
     setDisabled('m-remoto', !livre || remoto);
 
-    var lblV1 = 'VEL 1 (' + fixed(t.rpm_v1, 0) + ' rpm' + (t.v1_prov ? ' prov.' : '') + ')';
-    var lblV2 = 'VEL 2 (' + fixed(t.rpm_v2, 0) + ' rpm' + (t.v2_prov ? ' prov.' : '') + ')';
-    txt('b-vel1', lblV1); txt('q-vel1', 'VEL 1 · ' + fixed(t.rpm_v1, 0));
-    txt('b-vel2', lblV2); txt('q-vel2', 'VEL 2 · ' + fixed(t.rpm_v2, 0));
-
-    txt('v-niveis', 'Nível atual: ' + (t.nivel === NIVEL_RPM_DIRETO ? 'rpm direto' : t.nivel) +
+    var posTexto = t.pulse ? 'PULSE' : (t.nivel === NIVEL_RPM_DIRETO ? 'rpm direto' : t.nivel);
+    txt('v-niveis', 'Nível atual: ' + posTexto +
       (t.bloqueio_s > 0 ? ' · bloqueado pelo regime' : ''));
+    var posSeletor = (t.nivel !== NIVEL_RPM_DIRETO && t.nivel <= 12) ? t.nivel : 0;
+    foco($('q-nivel'), posSeletor);
+    foco($('b-nivel'), posSeletor);
 
     // Calibração
     var cal = t.estado === 'CALIBRACAO';
@@ -1142,10 +1141,46 @@
   $('b-liga').onclick = function () { enviar('liga', undefined, this); };
   $('q-desliga').onclick = function () { enviar('desliga', undefined, this); };
   $('b-desliga').onclick = function () { enviar('desliga', undefined, this); };
-  $('q-vel1').onclick = function () { enviar('nivel', 1, this); };
-  $('b-vel1').onclick = function () { enviar('nivel', 1, this); };
-  $('q-vel2').onclick = function () { enviar('nivel', 2, this); };
-  $('b-vel2').onclick = function () { enviar('nivel', 2, this); };
+  // Seletor de 12 velocidades (posições 0 a 12) + botão PULSE momentâneo.
+  // O Pulse vale só enquanto pressionado: o painel renova a cada 200 ms e,
+  // ao soltar, envia pulse=0 (o nó também derruba sozinho sem renovação).
+  function montaNiveis(sel) {
+    if (!sel) return;
+    sel.innerHTML = '';
+    for (var v = 0; v <= 12; v++) {
+      var o = document.createElement('option');
+      o.value = v;
+      o.textContent = v === 0 ? '0 (parado)'
+        : (v === 12 ? '12 · 6600 rpm (máx)' : 'Vel. ' + v + ' · ' + Math.round(6600 * v / 12) + ' rpm');
+      sel.appendChild(o);
+    }
+    sel.onchange = function () { enviar('nivel', parseInt(this.value, 10), this); };
+  }
+  montaNiveis($('q-nivel'));
+  montaNiveis($('b-nivel'));
+
+  var renovaPulse = null;
+  function pulseInicia(btn) {
+    if (renovaPulse) return;
+    enviar('pulse', 1, btn);
+    renovaPulse = setInterval(function () { enviar('pulse', 1, btn); }, 200);
+  }
+  function pulseTermina(btn) {
+    if (!renovaPulse) return;
+    clearInterval(renovaPulse);
+    renovaPulse = null;
+    enviar('pulse', 0, btn || undefined);
+  }
+  ['q-pulse', 'b-pulse'].forEach(function (id) {
+    var b = $(id);
+    if (!b) return;
+    b.addEventListener('pointerdown', function (e) { e.preventDefault(); pulseInicia(b); });
+    b.addEventListener('pointerup', function () { pulseTermina(b); });
+    b.addEventListener('pointerleave', function () { pulseTermina(b); });
+    b.addEventListener('pointercancel', function () { pulseTermina(b); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  });
+  window.addEventListener('blur', function () { pulseTermina(); });
   $('q-rearma').onclick = function () { enviar('rearma', undefined, this); };
   $('b-rearma').onclick = function () { enviar('rearma', undefined, this); };
   $('diag-btn-rearma').onclick = function () { enviar('rearma', undefined, this); };
@@ -1266,9 +1301,10 @@
     if (!demo) return;
     if (cmd === 'emerg') { demo.estado = 'EMERGENCIA'; demo.rele = false; demo.rpm_alvo = 0; demo.duty_alvo = 0; demo.causa = ''; }
     else if (cmd === 'rearma') { demo.estado = 'DESLIGADO'; demo.causa = ''; }
-    else if (cmd === 'liga') { demo.estado = 'OPERANDO'; demo.rele = true; demo.rpm_alvo = 1500; demo.nivel = 1; }
-    else if (cmd === 'desliga') { demo.estado = 'DESLIGADO'; demo.rele = false; demo.rpm_alvo = 0; demo.nivel = 0; }
-    else if (cmd === 'nivel') { demo.nivel = valor; demo.rpm_alvo = valor === 2 ? demo.rpm_v2 : demo.rpm_v1; }
+    else if (cmd === 'liga') { demo.estado = 'OPERANDO'; demo.rele = true; demo.rpm_alvo = 550; demo.nivel = 1; }
+    else if (cmd === 'desliga') { demo.estado = 'DESLIGADO'; demo.rele = false; demo.rpm_alvo = 0; demo.nivel = 0; demo.pulse = false; }
+    else if (cmd === 'nivel') { demo.nivel = valor; demo.pulse = false; demo.rpm_alvo = 6600 * valor / 12; }
+    else if (cmd === 'pulse') { demo.pulse = !!valor; demo.pulse_ate = Date.now() + 1000; demo.nivel = valor ? 13 : 0; demo.rpm_alvo = valor ? 6600 : 0; }
     else if (cmd === 'rpm') { demo.nivel = 255; demo.rpm_alvo = valor; }
     else if (cmd === 'cal') { demo.estado = valor ? 'CALIBRACAO' : 'OPERANDO'; }
     else if (cmd === 'duty') { demo.duty_alvo = valor; }
@@ -1279,11 +1315,11 @@
   function iniciarDemo() {
     demo = {
       t: 0, estado: 'OPERANDO', estado_id: 2, falhas: 0, causa: '', aviso: '', emerg: false, sem_motor: false,
-      modo: 'LOCAL', rele: true, malha: true, nivel: 1, rpm_alvo: 1500, rpm: 1485, rot_valida: true,
+      modo: 'LOCAL', rele: true, malha: true, nivel: 1, pulse: false, rpm_alvo: 550, rpm: 540, rot_valida: true,
       hz: 24.8, periodo_us: 40320, bordas_s: 25, duty: 22.4, duty_alvo: 22.6, v_cursor: 1.10, integral: 2.3,
       i_rms: 1.42, i_valida: true, i_sim: false, pi_sat: false, ff: 20.1, dc_v: 1.65, sct_inv: false,
       adc_taxa_hz: 1971.4, adc_n: 197, t_ligado_s: 138, bloqueio_s: 0, leds: [2, 0, 0],
-      ppr: 1, duty_max: 60, rpm_max: 7000, i_max: 5.0, kp: 0.005, ki: 0.01,
+      ppr: 1, duty_max: 100, rpm_max: 7000, i_max: 6.5, kp: 0.005, ki: 0.01,
       duty_v1: 20, duty_v2: 35, rpm_v1: 1500, rpm_v2: 3000, v1_prov: false, v2_prov: true,
       ff_n: 6, grav_pend: false, pontos_cal: 0, ensaio: 0, ensaio_n: 0, pontos: [],
       det: { ok: true, jmin: -4, jmed: 0, jmax: 5, wcet: 512, atraso: 11, perd: 0, ciclos: 14280, perd_tot: 0, wcet_tot: 528, pulados: 0 },
@@ -1295,9 +1331,10 @@
     setInterval(function () {
       demo.t += 250;
       if (demo.estado === 'OPERANDO') {
+        if (demo.pulse && Date.now() > demo.pulse_ate) { demo.pulse = false; demo.nivel = 0; demo.rpm_alvo = 0; }  // Pulse cai sozinho (demo)
         demo.t_ligado_s += 0.25;
         demo.rpm += (demo.rpm_alvo - demo.rpm) * 0.22 + (Math.random() - 0.5) * 14;
-        demo.duty_alvo = Math.min(60, Math.max(0, demo.rpm_alvo / 66));
+        demo.duty_alvo = Math.min(100, Math.max(0, demo.rpm_alvo / 66));
         demo.duty += (demo.duty_alvo - demo.duty) * 0.3;
         demo.leds = [2, 0, 0];
       } else if (demo.estado === 'DESLIGADO') {

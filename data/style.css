@@ -953,6 +953,20 @@ main {
   padding: 6px;
 }
 
+/* Seletor de velocidades do motor (13 posições: 0 a 12) */
+.nivel-seletor {
+  min-height: 48px;
+  min-width: 120px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+}
+.nivel-seletor:disabled { opacity: 0.5; cursor: not-allowed; }
+
 .safety-strip {
   display: grid;
   grid-template-columns: 1.5fr 1fr;

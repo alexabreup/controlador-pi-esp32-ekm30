@@ -51,13 +51,28 @@ constexpr uint8_t PWM_CANAL = 0;             // canal LEDC
 constexpr uint32_t PWM_FREQ_HZ = 1000;       // 1 kHz
 constexpr uint8_t PWM_BITS = 12;             // resolução de 12 bits
 constexpr float V_CURSOR_MAX = 4.9f;         // V no cursor com duty = 100 %
-constexpr float DUTY_TETO_ABSOLUTO = 95.0f;  // % - teto no código, não pode ser excedido
-constexpr float DUTY_MAX_PADRAO = 60.0f;     // % - limite configurável (evita faixa "Pulse")
-constexpr float DUTY_V1_PADRAO = 20.0f;      // % - PROVISÓRIO até calibrar na bancada
-constexpr float DUTY_V2_PADRAO = 35.0f;      // % - PROVISÓRIO até calibrar na bancada
+// ATENÇÃO: no banco de provas a posição do seletor vale duty/100 e 6600 rpm exige 100 %.
+// RECALIBRAR (duty_max e teto) antes de usar com o motor REAL da EKM30.
+constexpr float DUTY_TETO_ABSOLUTO = 100.0f; // % - teto no código, não pode ser excedido (banco: 6600 rpm = 100 %)
+constexpr float DUTY_MAX_PADRAO = 100.0f;    // % - limite configurável (12ª posição/Pulse exige 100 % no banco)
+constexpr float DUTY_V1_PADRAO = 20.0f;      // % - OBSOLETO: só atalho de calibração VEL 1
+constexpr float DUTY_V2_PADRAO = 35.0f;      // % - OBSOLETO: só atalho de calibração VEL 2
 constexpr float DUTY_PASSO_CAL = 0.5f;       // % - passo do duty no modo calibração
 constexpr float RAMPA_SUBIDA_PCT_S = 10.0f;  // % por segundo ao subir (descida é imediata)
-constexpr uint8_t NIVEL_MAX = 2;             // níveis discretos: 0, 1 e 2
+constexpr uint8_t NIVEL_MAX = 12;            // níveis discretos: 0 (desligado) a 12 (velocidades)
+
+// ---------------------------------------------------------------------------
+// MOTOR EKM30 (dados do manual de serviço, código 4713AABR409, PNC 900921573-00)
+// ---------------------------------------------------------------------------
+constexpr uint8_t VELOCIDADES = 12;          // velocidades discretas do seletor (manual p. 4)
+constexpr uint8_t POSICAO_PULSE = 13;        // 13ª posição: Pulse (momentânea, velocidade máxima)
+constexpr float RPM_MOTOR_MAX = 6600.0f;     // rpm - rotação do motor (manual p. 7)
+constexpr float V_MOTOR_MIN_V = 20.0f;       // V nos terminais M1/M2 na velocidade 1 (manual)
+constexpr float V_MOTOR_MAX_V = 40.0f;      // V nos terminais M1/M2 na velocidade máxima/Pulse (manual)
+constexpr float R_MOTOR_OHM = 7.0f;          // ohm (±10 %) - fios branco/preto, cabo fora da tomada
+constexpr uint32_t PULSE_RENOVA_MS = 200;    // ms - renovação exigida do comando Pulse (web)
+constexpr uint32_t PULSE_MAX_MS = 5000;      // ms - duração máxima do Pulse (PROVISÓRIO)
+constexpr float REGIME_DUTY_MINIMO_PCT = 30.0f;  // % - acima disso conta como carga pesada (10/20 min)
 
 // ---------------------------------------------------------------------------
 // CANAL 2 - Medição de rotação (captura de período por MCPWM, ver ROTAÇÃO POR CAPTURA DE PERÍODO abaixo)
@@ -159,8 +174,8 @@ constexpr float PI_TS_S = 0.02f;               // s
 constexpr float KP_PADRAO = 0.005f;            // % de duty por rpm de erro
 constexpr float KI_PADRAO = 0.010f;            // % de duty por (rpm.s)
 constexpr float GANHO_MAX = 1.0f;              // limite de Kp e Ki aceitos
-constexpr float RPM_V1_PADRAO = 1500.0f;       // rpm - PROVISÓRIO (velocidade 1)
-constexpr float RPM_V2_PADRAO = 3000.0f;       // rpm - PROVISÓRIO (velocidade 2)
+constexpr float RPM_V1_PADRAO = 1500.0f;       // rpm - OBSOLETO: só atalho de calibração VEL 1
+constexpr float RPM_V2_PADRAO = 3000.0f;       // rpm - OBSOLETO: só atalho de calibração VEL 2
 constexpr uint8_t FF_PONTOS_MAX = 16;          // pontos da tabela ff() (rpm -> duty)
 constexpr uint8_t FF_PONTOS_MIN = 2;           // mínimo para salvar a tabela
 
@@ -194,7 +209,7 @@ constexpr uint16_t ADC_MASCARA_DADO = 0x0FFF;    // 12 bits de dado em cada amos
 constexpr float ADC_V_FUNDO = 3.3f;              // V - tensão a fundo de escala (AJUSTAR NA BANCADA)
 constexpr float ADC_CONTAGENS_FUNDO = 4095.0f;   // contagens a fundo de escala (12 bits)
 // O ganho efetivo é derivado do modelo provisório logo abaixo.
-constexpr float I_MAX_PADRAO_A = 5.0f;           // A - limite de sobrecorrente (AJUSTAR NA BANCADA)
+constexpr float I_MAX_PADRAO_A = 6.5f;           // A - coerente com 20-40 V e R = 7 ohm (100 % ≈ 5,7 A simulados); 750 W/127 V é do PRODUTO, não do motor
 constexpr float I_MAX_ABS_A = 20.0f;             // A - maior limite aceito
 constexpr float SCT_DC_NOMINAL_V = 1.65f;        // V - nível DC esperado do SCT condicionado
 constexpr float SCT_DC_TOLERANCIA_V = 0.5f;      // V - desvio maior que isso liga o bit "SCT inválido" (só informa)
@@ -212,7 +227,7 @@ constexpr float SCT_GANHO_A_POR_V = SCT_CORRENTE_NOMINAL_A / SCT_SAIDA_NOMINAL_V
 #define SIMULAR_SCT_BANCO 0
 #endif
 constexpr bool SIMULAR_SCT = SIMULAR_SCT_BANCO != 0;
-constexpr float SCT_SIM_A_POR_DUTY = 0.05f;      // A/%: 20% = 1 A, 60% = 3 A (valor de ensaio)
+constexpr float SCT_SIM_A_POR_DUTY = 0.057f;   // A/%: 100 % ≈ 40 V / 7 ohm ≈ 5,7 A (modelo do banco)
 constexpr float CORRENTE_MA_POR_A = 1000.0f;
 constexpr uint32_t CORRENTE_VALIDADE_MS = 300;   // ms - sem janela de RMS nova neste tempo, a corrente é inválida
 

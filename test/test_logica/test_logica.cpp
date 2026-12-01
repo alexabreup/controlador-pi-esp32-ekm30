@@ -209,6 +209,7 @@ void roda_testes_determinismo();
 void roda_testes_bomba();
 void roda_testes_tempo_real();
 void roda_testes_leds();
+void roda_testes_velocidades();
 
 int main(int, char**) {
     UNITY_BEGIN();
@@ -219,6 +220,7 @@ int main(int, char**) {
     roda_testes_captura();
     roda_testes_pi();
     roda_testes_determinismo();
+    roda_testes_velocidades();
     RUN_TEST(test_nivel_zero_e_invalido_dao_zero);
     RUN_TEST(test_nivel_1_e_2_usam_calibracao);
     RUN_TEST(test_nivel_respeita_duty_max_e_teto);

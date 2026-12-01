@@ -49,8 +49,8 @@ Regra: mesma da seção acima (compilar `pio run -e esp32dev` e testar `pio test
 
 - [ ] T39. Repositório: `git init` e commit da baseline (160 testes nativos e builds verdes registrados antes).
 - [ ] T40. Correção da inversão do comando do relé K1 no S3-SIMULADOR-MOTOR: GPIO7 com pull-up, nível BAIXO = placa energizada (o módulo de relés do DevKit é ativo BAIXO). Causa raiz da falha de boot: LIGA → GPIO26 LOW → S3 entende desenergizada → sem OP → FALHA_SEM_ROTACAO (LED amarelo, desliga, exige REARMA). Atualizar README do banco.
-- [ ] T41. Mapeamento de 13 posições (12 velocidades + Pulse): lógica pura `lib/logica/velocidades` (rpm 0–6600, tensão 20–40 V), `NIVEL 0..12`, PULSE momentâneo (13ª posição, 6600 rpm enquanto ativo), alvo limitado a 6600 rpm, `DUTY_MAX_PADRAO`/teto 100 %, ff padrão de 13 pontos; testes Unity.
-- [ ] T42. Proteção térmica 10/20 min apenas com duty acima de `REGIME_DUTY_MINIMO_PCT` (config.h, ajustável); limites de corrente coerentes (SCT_SIM_A_POR_DUTY 0,057 A/% ≈ 40 V/7 Ω; I_MAX 6,5 A).
+- [x] T41. Mapeamento de 13 posições (12 velocidades + Pulse): lógica pura `lib/logica/velocidades` (rpm 0–6600, tensão 20–40 V), `NIVEL 0..12`, PULSE momentâneo, alvo limitado a 6600 rpm, teto 100 %, ff padrão de 13 pontos, painel e console.
+- [x] T42. Proteção térmica 10/20 min apenas com duty acima de `REGIME_DUTY_MINIMO_PCT`; limites de corrente ajustados para SCT simulado 0,057 A/% e I_MAX 6,5 A.
 - [ ] T43. Banco fiel (R23.2/R23.4/R23.5): planta por 13 faixas com regulação interna e teto 6600 rpm, `CARGA:x` (perturbação de rpm e corrente simulada coerente com RPM/carga), `SINAL:QUADRADO|HALL2`.
 - [ ] T44. Aviso "uart sem retorno" só no modo REMOTO; no LOCAL, aviso de ruído se bytes_rx crescer (R22.3 concluída com o ramo LOCAL). Roteiro de uploadfs no README.
 - [ ] T45. Calibração/conferência de PPR documentada (STATUS/Hz/bordas/s, PPR nos DOIS lados; NUNCA elevar RPM_MAX) e verificação final de todos os builds (native, 3 envs do nó, buildfs, dois S3).

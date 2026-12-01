@@ -31,7 +31,8 @@ enum class Estado : uint8_t {
 enum class TipoCmd : uint8_t {
     LIGA,
     DESLIGA,
-    NIVEL,       // valor = 0, 1 ou 2
+    NIVEL,       // valor = 0 a 12 (posição do seletor)
+    PULSE,       // valor != 0 renova o Pulse (posição 13), 0 solta
     RPM,         // valor = rpm alvo direto (modo LOCAL, OPERANDO)
     DUTY,        // valor = % (só em calibração)
     CAL,         // valor != 0 entra, 0 sai
@@ -73,7 +74,8 @@ struct Status {
     bool modo_remoto;
     bool web_override_remoto; // comandos locais estão ignorando os CMDs do S3
     bool malha_fechada;      // PI ativo neste ciclo
-    uint8_t nivel;           // 0, 1, 2 ou NIVEL_RPM_DIRETO
+    bool pulse_ativo;        // posição 13 (Pulse) ativa neste momento
+    uint8_t nivel;           // 0..12 (posição do seletor) ou NIVEL_RPM_DIRETO
     float rpm_alvo;
     float rpm;
     float hz;

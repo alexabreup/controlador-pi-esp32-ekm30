@@ -21,6 +21,7 @@
 #include "rele.h"
 #include "remoto.h"
 #include "rotacao.h"
+#include "velocidades.h"
 
 namespace seguranca {
 
@@ -48,6 +49,7 @@ struct Interno {
     bool malha_fechada = false;
     bool pi_saturado = false;
     float ff_duty = 0.0f;
+    logica::PulseEstado pulse = {};  // posição 13 (Pulse momentâneo)
 
     const char* aviso = nullptr;
     uint32_t aviso_ate_ms = 0;
@@ -100,6 +102,7 @@ bool em_parada_travada(Estado e) {
 void zera_malha() {
     s().rpm_alvo = 0.0f;
     s().nivel = 0;
+    s().pulse = logica::PulseEstado{};  // Pulse também cai
     logica::pi_zera(s().pi);
     s().malha_fechada = false;
 }
@@ -191,7 +194,9 @@ void pede_dose(uint32_t dose_ms, uint32_t agora_ms) {
 }
 
 float limita_rpm_alvo(float rpm, const persist::Parametros& par) {
-    return logica::limita(rpm, 0.0f, par.rpm_max);
+    // O motor EKM30 nunca passa de RPM_MOTOR_MAX, mesmo com rpm_max configurado acima
+    const float teto = par.rpm_max < cfg::RPM_MOTOR_MAX ? par.rpm_max : cfg::RPM_MOTOR_MAX;
+    return logica::limita(rpm, 0.0f, teto);
 }
 
 /** Interpreta um comando local (web ou console). */
@@ -201,7 +206,8 @@ void tratar_comando(const Comando& c, const persist::Parametros& par, const rota
     const bool remoto = par.modo_remoto;
 
     const bool comando_atuacao = c.tipo == TipoCmd::LIGA || c.tipo == TipoCmd::DESLIGA ||
-                                 c.tipo == TipoCmd::NIVEL || c.tipo == TipoCmd::RPM ||
+                                 c.tipo == TipoCmd::NIVEL || c.tipo == TipoCmd::PULSE ||
+                                 c.tipo == TipoCmd::RPM ||
                                  c.tipo == TipoCmd::DUTY || c.tipo == TipoCmd::CAL ||
                                  c.tipo == TipoCmd::DEGRAU || c.tipo == TipoCmd::DOSE ||
                                  c.tipo == TipoCmd::REARMA || c.tipo == TipoCmd::SEM_MOTOR;
@@ -225,13 +231,33 @@ void tratar_comando(const Comando& c, const persist::Parametros& par, const rota
             } else if (d.estado != Estado::OPERANDO) {
                 avisa("Nivel so com a maquina OPERANDO", agora_ms);
             } else if (n < 0 || n > cfg::NIVEL_MAX) {
-                avisa("Nivel invalido", agora_ms);
+                avisa("Nivel invalido (0 a 12)", agora_ms);
+            } else if (d.pulse.ativo) {
+                avisa("Solte o Pulse antes de trocar o nivel", agora_ms);
             } else {
                 d.nivel = static_cast<uint8_t>(n);
-                d.rpm_alvo = limita_rpm_alvo(n == 1 ? par.rpm_v1 : (n == 2 ? par.rpm_v2 : 0.0f), par);
+                d.rpm_alvo = limita_rpm_alvo(
+                    logica::rpm_da_velocidade(static_cast<uint8_t>(n), cfg::RPM_MOTOR_MAX,
+                                               cfg::VELOCIDADES),
+                    par);
             }
             break;
         }
+
+        case TipoCmd::PULSE:
+            if (ensaio::fase() == ensaio::Fase::GRAVANDO) {
+                avisa("Ensaio de degrau em andamento", agora_ms);
+            } else if (d.estado != Estado::OPERANDO) {
+                avisa("Pulse so com a maquina OPERANDO", agora_ms);
+            } else if (c.valor != 0.0f) {
+                logica::pulse_renova(d.pulse, agora_ms);  // posição 13: velocidade máxima
+            } else {
+                if (logica::pulse_solta(d.pulse) == logica::PulseEvento::CAIU) {
+                    d.nivel = 0;      // soltou: volta à posição 0
+                    d.rpm_alvo = 0.0f;
+                }
+            }
+            break;
 
         case TipoCmd::RPM:
             if (ensaio::fase() == ensaio::Fase::GRAVANDO) {
@@ -455,15 +481,21 @@ void aplica_cmd_remoto(const protocolo::Cmd& cmd, const persist::Parametros& par
     if (cmd.dose_ms > 0) pede_dose(cmd.dose_ms, agora_ms);  // depois da transição de estado
 }
 
-/** Tabela ff(): a salva na NVS ou, se não houver, os dois pontos das velocidades 1 e 2. */
+/**
+ * Tabela ff(): a salva na NVS ou, se não houver, os 13 pontos do seletor
+ * (posições 1..12 e Pulse; duty = rpm × 100 / RPM_MOTOR_MAX, o que dá 100 % no topo).
+ */
 size_t monta_ff(const persist::Parametros& par, logica::PontoFF* tab) {
     if (par.ff_n >= cfg::FF_PONTOS_MIN) {
         for (size_t i = 0; i < par.ff_n; i++) tab[i] = par.ff[i];
         return par.ff_n;
     }
-    tab[0] = {par.rpm_v1, par.duty_v1};
-    tab[1] = {par.rpm_v2, par.duty_v2};
-    return logica::ff_prepara(tab, 2);
+    size_t n = 0;
+    for (uint8_t v = 1; v <= cfg::POSICAO_PULSE && n < cfg::FF_PONTOS_MAX; v++) {
+        const float rpm = logica::rpm_da_velocidade(v, cfg::RPM_MOTOR_MAX, cfg::VELOCIDADES);
+        tab[n++] = {rpm, rpm * 100.0f / cfg::RPM_MOTOR_MAX};
+    }
+    return logica::ff_prepara(tab, n);
 }
 
 /** Malha 2: ff(rpm_alvo) + PI. Em OPERANDO. */
@@ -571,6 +603,7 @@ void publica_snapshot(const rotacao::Leitura& rot, const corrente::Medida& cor,
     st.modo_remoto = par.modo_remoto;
     st.web_override_remoto = d.web_override_remoto;
     st.malha_fechada = d.malha_fechada;
+    st.pulse_ativo = d.pulse.ativo;
     st.nivel = d.nivel;
     st.rpm_alvo = d.rpm_alvo;
     st.rpm = rot.rpm;
@@ -698,9 +731,11 @@ void passo(int64_t agora_us, bool falha_prazo) {
         else d.falhas = static_cast<uint8_t>(d.falhas | (falhas_novas & protocolo::FALHA_COMUNICACAO));
     }
 
-    // 4) Regime do fabricante: 10 min ligado, 20 min de bloqueio
-    const bool regime_estourou = logica::regime_passo(d.regime, rele::fechado(), dt_ms,
-                                                      cfg::REGIME_MAX_LIGADO_MS, cfg::REGIME_BLOQUEIO_MS);
+    // 4) Regime do fabricante: 10 min ligado, 20 min de bloqueio (só com carga pesada)
+    const bool regime_estourou = logica::regime_passo(
+        d.regime,
+        rele::fechado() && logica::carga_pesada(pwm_vr1::duty_atual(), cfg::REGIME_DUTY_MINIMO_PCT),
+        dt_ms, cfg::REGIME_MAX_LIGADO_MS, cfg::REGIME_BLOQUEIO_MS);
     if (regime_estourou && em_operacao(d.estado)) {
         desligar_ordenado();
         avisa("Regime do fabricante: desligado por 20 min", agora_ms);
@@ -714,6 +749,17 @@ void passo(int64_t agora_us, bool falha_prazo) {
     }
 
     // 6) Lei de controle
+    // Pulse (posição 13): expira sozinho sem renovação; enquanto ativo, alvo = máxima
+    const logica::PulseEvento ev_pulse = logica::pulse_passo(d.pulse, agora_ms, dt_ms,
+                                                             cfg::PULSE_RENOVA_MS, cfg::PULSE_MAX_MS);
+    if (ev_pulse == logica::PulseEvento::CAIU) {
+        d.nivel = 0;      // caiu: volta à posição 0
+        d.rpm_alvo = 0.0f;
+    }
+    if (d.pulse.ativo && em_operacao(d.estado)) {
+        d.nivel = cfg::POSICAO_PULSE;
+        d.rpm_alvo = limita_rpm_alvo(cfg::RPM_MOTOR_MAX, par);
+    }
     const bool gravando = ensaio::fase() == ensaio::Fase::GRAVANDO;
     if (gravando && d.estado != Estado::OPERANDO) {
         ensaio::interrompe();  // falha, desligamento ou calibração no meio do ensaio

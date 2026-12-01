@@ -55,10 +55,11 @@ void imprime_status() {
     const persist::Parametros p = persist::obter();
     char falhas[96];
     seguranca::texto_falhas(st.falhas, falhas, sizeof(falhas));
-    Serial.printf("STATUS: estado=%s modo=%s falhas=%s rele=%d nivel=%u rpm_alvo=%.0f rpm=%.0f%s duty=%.1f%% I=%.2fA%s%s\n",
+    Serial.printf("STATUS: estado=%s modo=%s falhas=%s rele=%d nivel=%u rpm_alvo=%.0f rpm=%.0f%s duty=%.1f%% I=%.2fA%s%s%s\n",
                   seguranca::nome_estado(st.estado), st.modo_remoto ? "REMOTO" : "LOCAL", falhas,
                   st.rele_fechado ? 1 : 0, st.nivel, st.rpm_alvo, st.rpm, st.rot_valida ? "" : " (invalida)",
                   st.duty_atual, st.i_rms_a, st.malha_fechada ? " [PI]" : "",
+                  st.pulse_ativo ? " [PULSE]" : "",
                   st.sem_motor ? " [TESTE SEM MOTOR]" : "");
     if (st.web_override_remoto) Serial.println(F("        Comando local ativo: CMDs do S3 ignorados (use DEVOLVE_S3)"));
     Serial.printf("        Kp=%.4f Ki=%.4f ppr=%u duty_max=%.1f%% rpm_max=%.0f i_max=%.1fA%s\n", p.kp, p.ki, p.ppr,
@@ -142,6 +143,8 @@ void executa(char* linha) {
     else if (strcmp(linha, "LIGA") == 0) envia(T::LIGA, 0);
     else if (strcmp(linha, "DESLIGA") == 0) envia(T::DESLIGA, 0);
     else if (strcmp(linha, "NIVEL") == 0 && tem_arg) envia(T::NIVEL, valor);
+    else if (strcmp(linha, "PULSE") == 0 && strcmp(arg, "ON") == 0) envia(T::PULSE, 1);
+    else if (strcmp(linha, "PULSE") == 0 && strcmp(arg, "OFF") == 0) envia(T::PULSE, 0);
     else if (strcmp(linha, "RPM") == 0 && tem_arg) envia(T::RPM, valor);
     else if (strcmp(linha, "DEGRAU") == 0 && tem_arg) envia(T::DEGRAU, valor);
     else if (strcmp(linha, "DOSE") == 0 && tem_arg) envia(T::DOSE, valor);
