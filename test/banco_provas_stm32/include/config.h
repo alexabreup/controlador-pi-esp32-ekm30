@@ -18,17 +18,25 @@
 
 #include <stdint.h>
 
+// Necessario para os macros de pino da variante do Blue Pill (PA0, PA1, PB0,
+// PB5): o core os define como numeros de pino resolvidos pela propria
+// variante (PILL_F103Cx), imunes a renumeracao do array digitalPin[].
+#include "Arduino.h"
+
 namespace cfg {
 
 constexpr const char* IDENTIDADE = "STM32-SIMULADOR-MOTOR";
 
 // ---------------------------------------------------------------------------
-// PINOS (STM32 Blue Pill, nucleo STM32duino). Evitar PA13/PA14 (SWD) e PA15/PB3/PB4 (JTAG).
+// PINOS (STM32 Blue Pill, nucleo STM32duino, variante PILL_F103Cx). Evitar
+// PA13/PA14 (SWD) e PA15/PB3/PB4 (JTAG). Os macros PA0/PA1/PB0/PB5 abaixo
+// apontam para os pinos fisicos certos em qualquer API uint32_t do core
+// (pinMode, digitalRead, analogRead, attachInterrupt, HardwareTimer::setMode).
 // ---------------------------------------------------------------------------
-constexpr uint8_t PIN_OP_OUT = 0;     // PA0 (TIM2_CH1): saida push-pull do OP do CON1 (-> R23 -> base do Q3). ALTO = pulso
-constexpr uint8_t PIN_CURSOR_ADC = 1; // PA1 (ADC1_IN1): cursor W (VR1 furo 2). Direto: W <= C3+ = 3,3 V
-constexpr uint8_t PIN_RELE_IN = 10;   // PB0: leitura do comando do rele K1 (GPIO26 do DevKit). K1 fechado = nivel BAIXO. Pull-up
-constexpr uint8_t PIN_PWM_IN = 5;     // PB5, OPCIONAL: PWM direto do GPIO25 do DevKit (diagnostico, modo PWM_DIRETO)
+constexpr uint32_t PIN_OP_OUT = PA0;      // PA0 (TIM2_CH1): saida push-pull do OP do CON1 (-> R23 -> base do Q3). ALTO = pulso
+constexpr uint32_t PIN_CURSOR_ADC = PA1; // PA1 (ADC1_IN1): cursor W (VR1 furo 2). Direto: W <= C3+ = 3,3 V
+constexpr uint32_t PIN_RELE_IN = PB0;     // PB0: leitura do comando do rele K1 (GPIO26 do DevKit). K1 fechado = nivel BAIXO. Pull-up
+constexpr uint32_t PIN_PWM_IN = PB5;      // PB5, OPCIONAL: PWM direto do GPIO25 do DevKit (diagnostico, modo PWM_DIRETO)
 // Console serial: USART1 em PA9 (TX) e PA10 (RX), via adaptador USB-TTL 3,3 V.
 
 // ---------------------------------------------------------------------------
@@ -60,6 +68,9 @@ constexpr uint8_t PPR_MAX = 64;
 constexpr float RPM_MAX_SIMULADO = 6600.0f;  // rpm - maximo do motor no manual, p. 7
 constexpr uint32_t PULSO_ALTO_US = 1000;     // us - OP em nivel alto por pulso (1 ms, como no S3)
 constexpr float F_OP_MIN_HZ = 1.0f;         // Hz - abaixo disso o OP fica em nivel baixo (motor parado)
+constexpr uint32_t OP_ATUALIZA_MS = 20;    // ms - intervalo minimo entre reconfiguracoes do TIM2 EM MARCHA (a rampa
+                                           // nao pode reconfigurar a cada tick de 1 ms: ver README, TIM2)
+constexpr float OP_ATUALIZA_DELTA_HZ = 0.25f; // Hz - so reconfigura em marcha se a frequencia andou pelo menos isso
 
 // ---------------------------------------------------------------------------
 // FAIXAS DO SELETOR E CARGA (PROVISORIO ate medir o botao e a planta real)

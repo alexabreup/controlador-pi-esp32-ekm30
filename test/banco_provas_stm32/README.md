@@ -17,6 +17,8 @@ No Blue Pill a serial (USART1, 115200) é a **console própria do simulador**. A
 - **Relé K1 (polaridade do commit 11044bb)**: PB0 com **pull-up** e lógica invertida: GPIO26 do DevKit em **BAIXO** = K1 fechado = placa energizada; **ALTO** ou fio ausente = K1 aberto = desenergizada (estado seguro). O DevKit comanda o relé pelo GPIO26 com `RELE_ATIVO_ALTO=false`.
 - **Boot e regra do zero**: 300 ms de boot ao energizar; exige botão no zero ao energizar (liberável com `ZERO:OFF`), com destravamento após 200 ms no zero. Igual ao S3.
 - Gravação por **ST-Link** (SWD: SWDIO = PA13, SWCLK = PA14).
+- **Pinos no firmware**: o `include/config.h` usa os macros do core (`PA0`, `PA1`, `PB0`, `PB5`), não inteiros crus. Na variante `PILL_F103Cx` da placa `bluepill_f103c8`, os índices digitais não seguem a ordem 0/1/10/5 (PA0=D20, PA1=D21, PB0=D28, PB5=D4); os macros apontam sempre para o pino físico certo em qualquer API do core, e o `setMode` do `HardwareTimer` só aceita o OP em um pino do TIM2 (PA0 = TIM2_CH1) — com índice errado o core entra em `Error_Handler` no boot e a console nunca abre.
+- **Atualização do TIM2 em marcha**: durante a rampa da planta (τ = 1 s) a frequência do OP muda a cada tick. PSC/ARR/CCR são escritos por **preload** (assumem no próximo evento de update, sem zera CNT), e a reconfiguração é quantizada (`OP_ATUALIZA_MS` = 20 ms e `OP_ATUALIZA_DELTA_HZ` = 0,25 Hz no `config.h`). O `refresh()` (que emite UG e zera o contador) só acontece ao partir do repouso. Sem isso, cada reconfiguração reinicia o contador e períodos ≥ 9 ms nunca fecham: o DevKit não veria a aceleração.
 
 ## Ligações (Blue Pill → placa de interface / DevKit, adaptadas do S3)
 
@@ -59,6 +61,11 @@ A corrente exibida é `I = V_motor / 7 Ω × (1 + 0,5 × carga/100)` com `V_moto
 - `UART:ON/OFF`, `RPM:x`, `K:x` e os testes de UART: não há mestre UART no Blue Pill (a serial é a console) e a referência vem das faixas do seletor, não do K.
 - `SINAL:HALL2` e `FALHA:CMD_*`/`FALHA:SEQ_REPETIDA`: o HALL2 dependia de PWM+RC no GPIO6 do S3 e das falhas do enlace, ambos sem contraparte aqui. O OP é quadrado e ideal, como o padrão do S3.
 - O gerador de pulsos por software de 250 µs do S3 virou PWM de hardware no TIM2 (mais preciso); a planta roda a 1 kHz em vez de 4 kHz, sem mudança de comportamento (τ = 1 s).
+
+## Validação em bancada (checklist)
+
+1. **Pulsos no OP ao energizar**: com o DevKit comandando o relé K1 e o cursor fora do zero, conferir no PA0 (ou no GPIO27 do DevKit, invertido) a presença dos pulsos durante toda a aceleração, não só no regime. O `TESTE:CON1` conta 1 s de pulsos e compara com `rpm × PPR / 60`; o `DAQ` a 20 Hz mostra `op_hz` e `bordas_s` ao longo da rampa. Durante o `TESTE:CON1` a console congela 1 s (`delay(1000)`): a planta continua correndo na ISR do TIM3, só a DAQ/STATUS param de sair.
+2. **Polaridade do relé**: GPIO26 em BAIXO = STATUS mostra `PB0(rele)=FECHADO` e a placa `OPERANDO`; fio removido = `ABERTO` (pull-up) e placa parada.
 
 ## Não cobre (pendente, herdado do S3)
 

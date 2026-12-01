@@ -300,11 +300,18 @@ void aplica_f_op(float f) {
     if (ccr == 0) ccr = 1;
     if (ccr > arr - 1) ccr = arr - 1;
 
+    // Durante a rampa o TIM2 ja esta contando. As escritas abaixo entram no
+    // proximo update do timer; nao emitir UG a cada tick, pois isso reinicia
+    // CNT e pode impedir o fechamento de periodos longos (especialmente em
+    // baixa rotacao).
+    const bool ja_rodando = estado == OP_ATIVO;
     g_tim_op->setPrescaleFactor(presc);
     g_tim_op->setOverflow(arr, TICK_FORMAT);
     g_tim_op->setCaptureCompare(1, ccr, TICK_COMPARE_FORMAT);
-    g_tim_op->refresh();
-    g_tim_op->resume();
+    if (!ja_rodando) {
+        g_tim_op->refresh();
+        g_tim_op->resume();
+    }
     estado = OP_ATIVO;
     g_op_nivel = true;
 }
@@ -524,6 +531,7 @@ void loop() {
     static uint32_t prox_cursor_ms = 0;
     static uint32_t prox_daq_ms = 0;
     static float f_aplicada_hz = -1.0f;
+    static uint32_t ultima_op_ms = 0;
     static bool trava_alta_ativa = false;
     static bool aberto_ativo = false;
     const uint32_t agora_ms = millis();
@@ -560,9 +568,18 @@ void loop() {
     } else {
         aberto_ativo = trava_alta_ativa = false;
         const float f = g_f_desejada_hz;
-        if (fabsf(f - f_aplicada_hz) > 0.05f) {
+        const bool parar = f < cfg::F_OP_MIN_HZ;
+        // Partir do repouso aplica na hora; em marcha, so a cada OP_ATUALIZA_MS
+        // e se a frequencia andou pelo menos OP_ATUALIZA_DELTA_HZ (a rampa dura
+        // segundos: reconfigurar a cada tick de 1 ms nao adiciona nada).
+        const bool partir = !parar && (f_aplicada_hz < cfg::F_OP_MIN_HZ);
+        const bool mudou = fabsf(f - f_aplicada_hz) > cfg::OP_ATUALIZA_DELTA_HZ;
+        const bool pode_agora =
+            partir || (int32_t)(agora_ms - ultima_op_ms) >= (int32_t)cfg::OP_ATUALIZA_MS;
+        if (parar ? (f_aplicada_hz >= cfg::F_OP_MIN_HZ) : (mudou && pode_agora)) {
             aplica_f_op(f);
             f_aplicada_hz = f;
+            ultima_op_ms = agora_ms;
         }
     }
 
