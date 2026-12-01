@@ -1,0 +1,28 @@
+{
+  "project_type": "PlatformIO/Arduino firmware ESP32 (nó do motor EKM30) + LittleFS web UI + dois firmwares de teste ESP32-S3 (simulador e supervisor)",
+  "language": "C++17 (firmware), JS puro (painel), Unity (testes nativos)",
+  "build_system": "PlatformIO. envs do nó: esp32dev, esp32dev_esptimer, esp32dev_banco (-DSIMULAR_SCT_BANCO=1), native (testes). Firmwares S3 ficam em subprojetos próprios (test/banco_provas_s3, test/supervisor_s3), cada um com platformio.ini próprio (board esp32s3).",
+  "test_framework": "Unity (pio test -e native), testes em test/test_logica/test_*.cpp; 160 casos passando hoje",
+  "build_command": "pio run -e esp32dev (nó); pio run -e esp32dev_banco (banco); pio run -e esp32s3 dentro de test/banco_provas_s3 e test/supervisor_s3; pio run -e esp32dev -t buildfs (LittleFS)",
+  "test_command": "$env:PATH = \"C:\\msys64\\ucrt64\\bin;\" + $env:PATH; pio test -e native",
+  "verification_instructions": "Ao fim de CADA tarefa: (1) pio run -e esp32dev deve terminar SUCCESS; (2) pio test -e native (com o PATH do msys64) deve ter todos os casos PASSED; (3) se tocar em test/banco_provas_s3 ou test/supervisor_s3, compilar o subprojeto com pio run -e esp32s3 no diretório dele; (4) se tocar em data/, pio run -e esp32dev -t buildfs. Só então marcar a tarefa e commitar (mensagem em português citando a tarefa). Gravação física (upload/uploadfs) só em bancada — nunca afirmar teste físico sem ter executado.",
+  "snapshot_or_generated_files": null,
+  "environment_constraints": "Windows/pwsh. O repositório NÃO é git ainda: FEAT-001 faz git init e o commit da baseline. Não alterar plataforma espressif32@6.9.0, core Arduino-ESP32 2.0.17 nem versões de bibliotecas no platformio.ini. Núcleo 1 só controle; nada bloqueante/alocação dinâmica/impressão na tarefa de controle ou em ISR; constantes físicas com unidade em include/config.h; lógica pura em lib/logica/ sem Arduino, coberta por testes Unity; comentários e interface em português. Trabalhar DIRETO no repositório (sem worktree). Não conectar GND do DevKit à placa EKM30 real energizada.",
+  "contribution_requirements": "Commits locais por tarefa, mensagens em português (ex.: 'F1: corrige polaridade do relé no simulador S3'). Nunca push. Uma tarefa por vez, compilar e testar antes de marcar.",
+  "key_patterns": "Módulos com namespace e Interno/Estado em função estática; fila de comandos (seguranca::enviar, timeout 0) para web/console; caixa de correio remoto::ler() para CMD do S3; persist::Parametros em RAM com escrita NVS só DESLIGADO (tarefa telemetria); portENTER_CRITICAL para dados compartilhados; lógica pura em lib/logica com structs e funções livres testadas em test/test_logica; painel data/app.js lê JSON de /api/status e envia {'cmd':..,'valor':..} por WebSocket.",
+  "relevant_files": [
+    "include/config.h",
+    "src/seguranca.cpp", "src/seguranca.h",
+    "src/web.cpp", "src/console.cpp",
+    "src/corrente.cpp", "src/rotacao.cpp", "src/rele.cpp", "src/main.cpp",
+    "lib/logica/logica.h", "lib/logica/logica.cpp", "lib/logica/pi.h", "lib/logica/protocolo.h",
+    "test/banco_provas_s3/src/main.cpp", "test/banco_provas_s3/include/config.h", "test/banco_provas_s3/README.md",
+    "test/supervisor_s3/src/main.cpp",
+    "test/test_logica/test_logica.cpp (padrão dos testes)",
+    "data/app.js", "data/index.html",
+    "README.md",
+    ".kiro/specs/no-motor-ekm30/tasks.md",
+    ".agents/tasks/fix-boot-motor/plano.md"
+  ],
+  "directory_structure": "src/ = firmware do nó (módulos por área); include/config.h = TODAS as constantes; lib/logica/ = lógica pura testável; data/ = interface web (LittleFS); test/test_logica/ = testes Unity; test/banco_provas_s3/ = S3-SIMULADOR-MOTOR (subprojeto PlatformIO esp32s3); test/supervisor_s3/ = S3-MASTER; tools/ = scripts de bancada (sim_mestre, ponte_banco, gera_golden); .kiro/specs/no-motor-ekm30/ = spec (requirements/design/tasks)."
+}

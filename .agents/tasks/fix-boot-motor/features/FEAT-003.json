@@ -1,0 +1,29 @@
+{
+  "id": "FEAT-003",
+  "type": "feat",
+  "description": "Banco de provas fiel (R23.2/R23.4/R23.5): substituir a planta linear do S3-SIMULADOR-MOTOR por 13 faixas (12 velocidades + Pulse, limiares PROVISÓRIOS em tabela no config do banco, regulação interna de primeira ordem, limite 6600 rpm), adicionar CARGA:x (perturbação de rpm e corrente simulada coerente com RPM/carga e R ≈ 7 Ω em 20–40 V) e a forma de sinal HALL2 (dois níveis não nulos no OP, reproduzindo a hipótese A8: Q3 sem borda). Depende de FEAT-001 (polaridade do relé já corrigida no mesmo arquivo) e do mapeamento de FEAT-002 para os rpm por faixa.",
+  "status": "pending",
+  "steps": [
+    "test/banco_provas_s3/include/config.h: tabela PROVISÓRIA de faixas — 13 entradas (faixas 1..12 com rpm = 6600 × i/12; faixa 13 = Pulse = 6600), limiar de posição por faixa (posição do botão 0..1 mapeada em faixas: zona morta abaixo da faixa 1), R_MOTOR_SIM_OHM = 7.0f, V_MOTOR_SIM_MIN_V = 20.0f, V_MOTOR_SIM_MAX_V = 40.0f, CARGA_MAX_PCT = 100, sinal padrão QUADRADO e opção HALL2 (documentar no comentário: HALL2 = dois níveis não nulos, nível baixo ≈ 30 % do alto, para exercitar a hipótese A8 no Q3/U3).",
+    "test/banco_provas_s3/src/main.cpp, planta_tick() bloco 3: substituir ref = g_k_rpm_por_pct × posição × 100 pelo mapeamento por faixas: a posição efetiva escolhe a faixa; ref = rpm da faixa; a planta de primeira ordem existente (g_rpm integrando para ref com g_tau_s) vira a malha interna da placa; manter o teto de 6600 rpm. Com a placa desenergizada, em boot ou travada no zero, ref = 0. Guardar a faixa atual (g_faixa) para STATUS/DAQ.",
+    "Mesmo arquivo: comando serial CARGA:x (0..100 %) — g_carga. Efeito: perturbação da rpm (queda proporcional e recuperação com a constante de tempo, ex.: ref × (1 − 0,3 × carga/100)) e corrente simulada i_motor_sim_a = V_motor(rpm) / 7 Ω × (1 + 0,5 × carga/100), exibida em STATUS, DAQ e CSV com o marcador [SIMULADO] e a unidade. V_motor(rpm) = 20 + 20 × rpm/6600 (V).",
+    "Mesmo arquivo: comando serial SINAL:QUADRADO|HALL2 (g_sinal). No gerador do OP, HALL2 gera dois níveis não nulos (ALTO = pulso normal; BAIXO ≈ 30 % do ALTO por PWM+RC ou divisor no GPIO6 — implementar como duty/RC se saída única, ou simplesmente nível baixo contínuo com pulsos até o nível alto, documentando a montagem no README). QUADRADO é o comportamento atual (0 V / 3,3 V). Registrar em STATUS o sinal ativo.",
+    "STATUS/STATS/DAQ/CSV do S3 passam a mostrar: faixa atual, carga, i_motor_sim_a [SIMULADO], sinal ativo. Manter os campos existentes (rpm_simulada, Hz, bordas/s, PPR).",
+    "test/banco_provas_s3/README.md: documentar as 13 faixas (tabela com rpm de cada faixa), CARGA:x, SINAL:QUADRADO|HALL2 (incluindo como ligar o divisor/RC e o efeito esperado no nó: SEM_ROTACAO com HALL2 se os dois níveis ficarem acima do limiar do Q3) e a corrente simulada coerente com R ≈ 7 Ω.",
+    "Compilar o banco (cd test\\banco_provas_s3; pio run -e esp32s3), o nó (pio run -e esp32dev e esp32dev_banco) e rodar pio test -e native; commit 'F3: banco S3 com 13 faixas, CARGA:x, HALL2 e corrente simulada coerente (R23.2, R23.4, R23.5)'."
+  ],
+  "acceptance_criteria": [
+    "pio run -e esp32s3 em test/banco_provas_s3: SUCCESS.",
+    "pio run -e esp32dev e esp32dev_banco: SUCCESS; pio test -e native: todos PASSED.",
+    "A planta responde em faixas: posição baixa = faixa 1 (550 rpm), posição no topo = 6600 rpm; nunca acima de 6600.",
+    "CARGA:x reduz a rpm e eleva i_motor_sim_a de forma coerente (V/7 Ω × fator de carga).",
+    "SINAL:HALL2 muda a forma de onda do OP e fica registrada no STATUS."
+  ],
+  "verification": [
+    "cd test\\banco_provas_s3; pio run -e esp32s3 → SUCCESS",
+    "$env:PATH = \"C:\\msys64\\ucrt64\\bin;\" + $env:PATH; pio test -e native → todos PASSED",
+    "pio run -e esp32dev → SUCCESS; pio run -e esp32dev_banco → SUCCESS"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

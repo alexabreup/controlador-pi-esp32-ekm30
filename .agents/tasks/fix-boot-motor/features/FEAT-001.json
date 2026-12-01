@@ -1,0 +1,29 @@
+{
+  "id": "FEAT-001",
+  "type": "fix",
+  "description": "Corrigir a falha de boot (LED amarelo → desligamento → rearme obrigatório). Causa raiz: o DevKit comanda o módulo de relés por GPIO26 com RELE_ATIVO_ALTO = false (relé FECHADO = nível BAIXO), mas o S3-SIMULADOR-MOTOR (test/banco_provas_s3) lê o GPIO7 com INPUT_PULLDOWN e considera nível ALTO = placa energizada. No LIGA, o GPIO26 cai para BAIXO, o S3 entende DESENERGIZADA, para de gerar OP, o nó sobe o duty (ff em malha aberta), rpm = 0 por 3 s com relé fechado e duty > 10 % → FALHA_SEM_ROTACAO (só sai por REARMA). Correção: inverter o sentido no firmware do S3 (pull-up; nível BAIXO = energizada), atualizar o texto de STATUS e o README do banco. Também inicializar o repositório git (não existe ainda) com o commit da baseline, pois o usuário exige commit ao fim de cada tarefa.",
+  "status": "pending",
+  "steps": [
+    "git init no diretório raiz do projeto (c:\\Users\\alxab\\Documents\\senai_6-sem_2026\\print-6sem\\print-6\\controlador-pi-esp32-ekm30), conferir que .gitignore cobre .pio/, git add do restante e commit 'Baseline: no EKM30 antes do fix-boot-motor'. Rodar antes pio test -e native (160 casos) e pio run -e esp32dev para registrar a baseline verde.",
+    "Em test/banco_provas_s3/src/main.cpp, setup(): trocar pinMode(cfg::PIN_RELE_IN, INPUT_PULLDOWN) por INPUT_PULLUP (fio ausente = HIGH = desenergizada, seguro).",
+    "Em test/banco_provas_s3/src/main.cpp, planta_tick() bloco 1: const bool energizada = g_rele_ignora || (gpio_get_level((gpio_num_t)cfg::PIN_RELE_IN) == 0); — GPIO26 do DevKit em BAIXO (K1 fechado, módulo ativo BAIXO) = placa energizada.",
+    "No mesmo arquivo, imprime_status(): inverter o texto do GPIO7 (nível BAIXO = FECHADO, ALTO = ABERTO) e acrescentar um comentário no topo do arquivo explicando a polaridade (módulo de 4 relés: entrada IN ativa em BAIXO).",
+    "Em test/banco_provas_s3/README.md: atualizar a linha da ligação GPIO7 ↔ GPIO26 com 'comando de K1 ativo em BAIXO (módulo de relés ativo em nível baixo)' e a tabela de exemplos (relé fechado = GPIO26 LOW).",
+    "Conferir .agents/tasks/relatorio-kiro-fidelizacao-ekm30.md: se a tabela de ligações citar polaridade, acrescentar a nota 'ativo em BAIXO'.",
+    "pio run -e esp32dev e pio test -e native (com PATH do msys64) para confirmar que o nó não regrediu, compilar o banco (cd test\\banco_provas_s3; pio run -e esp32s3) e commitar: 'F1: corrige inversao do comando do rele K1 no simulador S3'."
+  ],
+  "acceptance_criteria": [
+    "git log --oneline mostra o commit da baseline e o commit F1; git status limpo.",
+    "pio run -e esp32s3 em test/banco_provas_s3 termina SUCCESS.",
+    "pio test -e native: 160 casos PASSED (nenhum regrediu).",
+    "No código do S3, energizada só é verdade com GPIO7 em nível BAIXO (ou REL:IGNORA).",
+    "Em bancada (registrado em findings, não afirmado como executado se não rodou): com o DevKit desligado o STATUS do S3 mostra GPIO7 ABERTO; ao LIGA no painel mostra FECHADO e a rpm simulada cresce."
+  ],
+  "verification": [
+    "$env:PATH = \"C:\\msys64\\ucrt64\\bin;\" + $env:PATH; pio test -e native → SUMMARY com todos PASSED",
+    "pio run -e esp32dev → SUCCESS",
+    "cd test\\banco_provas_s3; pio run -e esp32s3 → SUCCESS"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

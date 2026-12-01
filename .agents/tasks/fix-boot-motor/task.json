@@ -1,0 +1,7 @@
+{
+  "task_id": "task-fix-boot-motor",
+  "task_description": "Corrigir a falha de boot (LED amarelo/rearme) do nó EKM30 — inversão do comando de relé entre DevKit (ativo BAIXO) e S3-SIMULADOR (nível ALTO = energizada) que gera FALHA_SEM_ROTACAO — e fazer o controle respeitar os dados reais do motor: 13 posições (12 velocidades + Pulse) com interpolação 20–40 V / 0–6600 rpm, proteção térmica 10/20 min acima de limiar, HALL2/CARGA/corrente coerente no simulador, calibração de PPR sem elevar RPM_MAX e aviso UART no painel só em REMOTO (ruído em LOCAL).",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004"],
+  "blocked_reason": null
+}

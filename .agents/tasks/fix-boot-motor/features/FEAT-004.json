@@ -1,0 +1,30 @@
+{
+  "id": "FEAT-004",
+  "type": "fix",
+  "description": "Aviso 'uart sem retorno' no painel: já está condicionado ao modo REMOTO em data/app.js (linha ~597), mas falta o ramo do LOCAL — bytes_rx crescendo devem virar aviso informativo de ruído no GPIO16, e nenhum aviso deve aparecer em LOCAL com a linha ociosa. A placa do usuário ainda roda o app.js antigo, por isso a mensagem persistia: o roteiro de regravação do LittleFS (uploadfs) precisa estar no README. Além disso: roteiro de calibração/conferência de PPR (STATUS, Hz, bordas/s; NUNCA elevar RPM_MAX para 'resolver' sobre-rotação), atualização do README principal e do .kiro/specs/no-motor-ekm30/tasks.md com as tarefas novas, e verificação final de todos os builds. Depende de FEAT-001/002/003 concluídos (integra a documentação deles).",
+  "status": "pending",
+  "steps": [
+    "data/app.js, bloco do msg-uart (~linha 596-630): acrescentar o ramo 'else if (t.modo === \"LOCAL\" && (u.bytes > 0))' antes do else final — aviso informativo (classe notice-info): 'Ruído na UART (GPIO16): N bytes descartados' com u.bytes e u.desc. O aviso de sem retorno permanece só em REMOTO. Conferir que em LOCAL com bytes = 0 nenhuma mensagem aparece (mu.hidden = true).",
+    "README.md: (a) seção do painel — 'uart sem retorno' só em REMOTO, ruído em LOCAL; (b) roteiro de regravação da interface: pio run -e esp32dev -t uploadfs (a mensagem antiga persistia porque a placa tinha o app.js anterior); (c) roteiro PPR: PPR:1 nos dois lados (provisório), LIGA em velocidade baixa, comparar STATUS do S3 (rpm simulada, Hz, bordas/s) com STATUS do DevKit (RPM, hz, bordas/s); com 6600 rpm e bordas/s ≈ 110, PPR = 1 confirmado; divergência se corrige com PPR:x dos DOIS lados; RPM_MAX permanece 7000 — elevar é proibido como 'correção' (a causa esperada de sobre-rotação é PPR divergente ou ruído no GPIO27); (d) nota da polaridade do comando de K1 (ativo BAIXO) na montagem com o S3; (e) 13 posições (12 velocidades + Pulse) e proteção térmica 10/20 min acima do limiar de duty.",
+    "test/banco_provas_s3/README.md: conferir que o roteiro de teste reflete as faixas, CARGA, SINAL e a polaridade corrigida.",
+    ".kiro/specs/no-motor-ekm30/tasks.md: acrescentar as tarefas executadas (polaridade do relé no S3; mapeamento de 13 posições; proteção térmica por limiar; banco com faixas/CARGA/HALL2; aviso UART no painel) como itens [x] com referência a R23.2/R23.4/R23.5 e R22.3, mantendo T29-T38 pendentes onde o escopo original não foi coberto.",
+    "Verificação final de tudo: pio test -e native (todos PASSED), pio run -e esp32dev, pio run -e esp32dev_banco, pio run -e esp32dev_esptimer, pio run -e esp32dev -t buildfs, e pio run -e esp32s3 nos dois subprojetos S3. Commit 'F4: aviso UART so em REMOTO com ruido em LOCAL, roteiro PPR e documentacao; verificacao final'."
+  ],
+  "acceptance_criteria": [
+    "pio run -e esp32dev -t buildfs: SUCCESS.",
+    "Em LOCAL, o painel não exibe 'sem retorno'; com bytes_rx > 0 exibe o aviso de ruído (verificável lendo data/app.js e, em bancada, após uploadfs).",
+    "README documenta uploadfs, o roteiro PPR e a proibição de elevar RPM_MAX.",
+    "Todos os builds e testes finais passam: native, esp32dev, esp32dev_banco, esp32dev_esptimer, buildfs, os dois S3.",
+    "tasks.md atualizado com as tarefas novas marcadas."
+  ],
+  "verification": [
+    "$env:PATH = \"C:\\msys64\\ucrt64\\bin;\" + $env:PATH; pio test -e native → todos PASSED",
+    "pio run -e esp32dev → SUCCESS",
+    "pio run -e esp32dev_banco → SUCCESS",
+    "pio run -e esp32dev_esptimer → SUCCESS",
+    "pio run -e esp32dev -t buildfs → SUCCESS",
+    "cd test\\banco_provas_s3; pio run -e esp32s3 → SUCCESS; cd ..\\supervisor_s3; pio run -e esp32s3 → SUCCESS"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

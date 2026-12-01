@@ -1,0 +1,29 @@
+{
+  "id": "FEAT-002",
+  "type": "feat",
+  "description": "Mapeamento de 13 posições (12 velocidades + Pulse) com interpolação coerente 20–40 V / 0–6600 rpm, Pulse momentâneo (13ª posição, velocidade máxima enquanto ativo) e proteção térmica 10/20 min apenas acima de limiar de duty. Lógica pura em lib/logica/velocidades (sem Arduino) com testes Unity; integração em seguranca (NIVEL 0..12, PULSE, alvo limitado a 6600), web e console; constantes em include/config.h. Ajuste dos limites de corrente coerentes com a simulação (duty × 0,057 A ≈ 40 V / 7 Ω no topo). Depende de FEAT-001 (commit da baseline) apenas para o histórico; tecnicamente independente.",
+  "status": "pending",
+  "steps": [
+    "include/config.h: substituir o bloco do canal 1 pelos novos limites — NIVEL_MAX = 12 (níveis discretos 0..12), DUTY_MAX_PADRAO = 100.0f, DUTY_TETO_ABSOLUTO = 100.0f (com comentário: no banco a posição = duty/100 e 6600 rpm exige 100 %; recalibrar antes do motor real) — e acrescentar a seção MOTOR EKM30 (dados do manual, todos com unidade): VELOCIDADES = 12, POSICAO_PULSE = 13, RPM_MOTOR_MAX = 6600.0f (rpm, manual p. 7), V_MOTOR_MIN_V = 20.0f, V_MOTOR_MAX_V = 40.0f (V nos terminais M1/M2 conforme a velocidade), R_MOTOR_OHM = 7.0f (±10 %, fios branco/preto), PULSE_RENOVA_MS = 200 (renovação do comando Pulse), PULSE_MAX_MS = 5000 (PROVISÓRIO), REGIME_DUTY_MINIMO_PCT = 30.0f (% - acima disso conta como carga pesada para a proteção térmica; ajustável), SCT_SIM_A_POR_DUTY = 0.057f (A/% - 100 % ≈ 40 V/7 Ω ≈ 5,7 A) e I_MAX_PADRAO = 6.5f (A - coerente com 20–40 V e R ≈ 7 Ω; 750 W/127 V refere-se ao produto, não ao motor). Remover RPM_V1_PADRAO/RPM_V2_PADRAO/DUTY_V1_PADRAO/DUTY_V2_PADRAO só se nada mais os usar; senão manter e marcar obsoletos.",
+    "lib/logica/velocidades.h/.cpp (novo, sem Arduino): rpm_da_velocidade(uint8_t v, float rpm_max_motor, uint8_t n_vel) → v = 0: 0; 1..n_vel: rpm_max_motor × v/n_vel; v > n_vel (Pulse): rpm_max_motor. v_motor_da_velocidade(uint8_t v, ...) → interpolação linear: 0 V no zero, V_MOTOR_MIN_V na velocidade 1, V_MOTOR_MAX_V na velocidade n_vel/Pulse (passar os limites como parâmetros para manter a função pura). Struct PulseEstado {uint32_t renovado_ms, ativo_ms; bool ativo;} + pulse_passo(...): ativa na renovação, cai quando passa PULSE_RENOVA_MS sem renovação, quando expira PULSE_MAX_MS ou quando o comando solta; volta à posição 0. Regra pura carga_pesada(float duty, float limiar_pct).",
+    "test/test_logica/test_velocidades.cpp (novo, padrão dos outros testes Unity): v=0 → 0 rpm; v=1 → 6600/12; v=12 → 6600; v=13 (Pulse) → 6600; monotonicidade das 13 posições; tensão 20 V na velocidade 1 e 40 V na 12/Pulse; Pulse: liga na renovação, cai sem renovação, expira no máximo, volta a 0; carga_pesada acima/abaixo do limiar.",
+    "src/seguranca.h: TipoCmd::PULSE (valor = 1 renova, 0 solta); Status: bool pulse_ativo. src/seguranca.cpp: tratar_comando NIVEL aceita 0..12 com rpm_alvo = logica::rpm_da_velocidade(n, RPM_MOTOR_MAX, VELOCIDADES); PULSE renova/zera o estado do Pulse; o alvo efetivo em OPERANDO é o da posição, ou RPM_MOTOR_MAX enquanto o Pulse estiver ativo (posição 13); limita_rpm_alvo limita a min(par.rpm_max, RPM_MOTOR_MAX) (o comando RPM direto também); regime_passo passa a ser chamado com motor_ligado = rele::fechado() && logica::carga_pesada(pwm_vr1::duty_atual(), REGIME_DUTY_MINIMO_PCT); monta_ff() padrão passa a gerar 13 pontos (rpm_i, duty_i = rpm_i / 66) quando não há tabela salva (usar os pontos que couberem em FF_PONTOS_MAX, saturando).",
+    "src/web.cpp: valida 'nivel' 0..12 (trocar cfg::NIVEL_MAX); acrescentar {'pulse', TipoCmd::PULSE} no mapa; o JSON de status publica pulse_ativo. src/console.cpp: NIVEL:0..12 e PULSE:ON|OFF (ON renova o Pulse; OFF solta). data/index.html/app.js: seletor de velocidades passa a oferecer 12 posições + botão PULSE (mantém pressionado, renova a cada 200 ms; solta envia pulse=0) — usar os handlers existentes de 'nivel' como padrão; exibir a posição atual e 'PULSE' quando ativo. Manter textos em português.",
+    "Rodar pio test -e native e pio run -e esp32dev e pio run -e esp32dev_banco; commit 'F2: mapeamento de 13 posicoes (12 velocidades + Pulse), protecao termica por limiar e limites de corrente coerentes'."
+  ],
+  "acceptance_criteria": [
+    "pio test -e native: todos os casos PASSED, incluindo os novos de velocidades e Pulse.",
+    "pio run -e esp32dev e pio run -e esp32dev_banco: SUCCESS.",
+    "Nenhuma constante física nova fora do include/config.h; lib/logica/velocidades não inclui Arduino.h.",
+    "NIVEL 13+ é recusado; NIVEL 12 mira 6600 rpm; Pulse ativo mira 6600 rpm e cai sozinho sem renovação.",
+    "O regime 10/20 min só acumula com duty acima do limiar (testado pela regra pura)."
+  ],
+  "verification": [
+    "$env:PATH = \"C:\\msys64\\ucrt64\\bin;\" + $env:PATH; pio test -e native → todos PASSED",
+    "pio run -e esp32dev → SUCCESS",
+    "pio run -e esp32dev_banco → SUCCESS",
+    "pio run -e esp32dev -t buildfs → SUCCESS (interface mudou)"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}
