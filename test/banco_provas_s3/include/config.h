@@ -4,7 +4,7 @@
  * Topologia: o S3 ocupa o lugar da placa Electrolux, no lado "vivo" (vermelho) da Folha D da
  * placa de interface. Ele só enxerga o que a placa real enxergaria:
  *   - o cursor W do VR1 (tensão gerada pelo U2 a partir do PWM do DevKit);
- *   - a energização pelo relé K1 (aqui simulada por uma entrada lógica ligada ao GPIO26 do DevKit);
+ *   - a energização pelo relé K1 (aqui simulada por uma entrada lógica ligada ao GPIO13 (D13) do DevKit);
  * e gera o sinal OP do sensor do motor no CON1 (que chega ao DevKit pelo Q3 e pelo U3).
  * O S3 alimenta o lado da placa: 3V3 do S3 = C3+ (VR1 furo 1) e +VCC do CON1; GND do S3 = C3- e
  * GND do CON1. NUNCA faça isto com a placa EKM30 real ligada à rede.
@@ -25,7 +25,7 @@ constexpr const char* IDENTIDADE = "S3-SIMULADOR-MOTOR";
 constexpr uint8_t PIN_CURSOR_ADC = 4;    // ADC: cursor W (VR1 furo 2), ligado DIRETO (C3+ = 3,3 V, sem divisor)
 constexpr uint8_t PIN_PWM_IN = 5;        // OPCIONAL, diagnóstico: PWM do DevKit (GPIO25) ligado direto. Pull-down interno
 constexpr uint8_t PIN_CON1_OP = 6;       // saída push-pull: OP do CON1 (-> R23 -> base do Q3). ALTO = pulso do sensor
-constexpr uint8_t PIN_RELE_IN = 7;       // entrada: GPIO26 do DevKit; K1 fechado = nível baixo. Pull-up
+constexpr uint8_t PIN_RELE_IN = 7;       // entrada: GPIO13 (D13) do DevKit; K1 fechado = nível baixo. Pull-up
 constexpr uint8_t PIN_UART_TX = 17;      // OPCIONAL: UART1 mestre -> RX2 (GPIO16) do DevKit (modo REMOTO)
 constexpr uint8_t PIN_UART_RX = 18;      // OPCIONAL: UART1 mestre <- TX2 (GPIO17) do DevKit
 

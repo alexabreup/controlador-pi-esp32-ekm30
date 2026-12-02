@@ -76,7 +76,7 @@
       resumo: 'A corrente RMS medida pelo sensor SCT excedeu o limite configurado e o sistema abriu o relé por segurança.',
       passos: [
         'Verifique se há sobrecarga mecânica ou travamento no batedor da EKM30.',
-        'Confira o limite de Corrente máxima (A) e a integridade do sensor SCT no GPIO34.',
+        'Confira o limite de Corrente máxima (A) e a integridade do sensor SCT no GPIO35 (D35).',
         'Alivie a carga e clique em “Rearmar sistema”.'
       ]
     },

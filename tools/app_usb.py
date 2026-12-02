@@ -182,8 +182,11 @@ class PonteUSB:
         with self.lock:
             if not self.ser or not self.ser.is_open:
                 return False
-            self.ser.write((texto + "\n").encode("ascii", errors="ignore"))
-            self.ser.flush()
+            try:
+                self.ser.write((texto + "\n").encode("ascii", errors="ignore"))
+                self.ser.flush()
+            except Exception:
+                return False  # a thread de leitura detecta a queda e reabre a porta
             return True
 
     def snapshot_json(self):
@@ -306,19 +309,50 @@ class PonteUSB:
             if tick % 2 == 0:
                 self.escrever_linha("STATS")
 
+    def _reabrir_porta(self):
+        """A USB caiu (reset do DevKit ou ruido do motor): fecha e tenta reabrir a cada 1 s."""
+        with self.lock:
+            try:
+                if self.ser:
+                    self.ser.close()
+            except Exception:
+                pass
+            self.ser = None
+        print(f"[app_usb] porta {self.porta} perdida; tentando reabrir...", flush=True)
+        while not self.parar.is_set():
+            time.sleep(1.0)
+            try:
+                novo = serial.Serial(self.porta, self.baud, timeout=0.15)
+            except Exception:
+                continue
+            with self.lock:
+                self.ser = novo
+            print(f"[app_usb] porta {self.porta} reaberta", flush=True)
+            time.sleep(0.25)
+            self.escrever_linha("STATUS")
+            return
+
     def _loop_leitura(self):
         while not self.parar.is_set():
             try:
+                if self.ser is None or not self.ser.is_open:
+                    raise serial.SerialException("porta fechada")
                 raw = self.ser.readline()
             except Exception:
-                time.sleep(0.2)
+                self._reabrir_porta()
                 continue
             if not raw:
                 continue
             linha = raw.decode("utf-8", errors="replace").strip()
             if not linha:
                 continue
-            self._tratar_linha(linha)
+            # Diagnóstico: reinício do ESP32 aparece no terminal do app
+            if any(k in linha for k in ("rst:", "Brownout", "Guru Meditation", "ets ", "Backtrace", "ERRO")):
+                print(f"[app_usb] DevKit: {linha}", flush=True)
+            try:
+                self._tratar_linha(linha)
+            except Exception as exc:  # uma linha malformada não pode matar a thread de leitura
+                print(f"[app_usb] linha ignorada ({exc}): {linha[:120]}", flush=True)
 
     def _tratar_linha(self, linha):
         # Histograma CSV

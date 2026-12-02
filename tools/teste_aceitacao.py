@@ -1,7 +1,7 @@
 """Testes de aceitação do banco de provas (baixa tensão). DevKit COM4, banco S3 COM6.
 
 Uso: python tools/teste_aceitacao.py   (feche monitores seriais antes)
-Pré-requisitos de fiação: GPIO25->GPIO5, GPIO26->GPIO7, GPIO6->GPIO27 e GND comum.
+Pré-requisitos de fiação: GPIO25->GPIO5, GPIO13 (D13)->GPIO7, GPIO6->GPIO27 e GND comum.
 """
 import re
 import sys

@@ -2,6 +2,8 @@
 
 #include <Arduino.h>
 #include <ctype.h>
+#include <driver/gpio.h>
+#include <esp_timer.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -61,6 +63,9 @@ void imprime_status() {
                   st.duty_atual, st.i_rms_a, st.malha_fechada ? " [PI]" : "",
                   st.pulse_ativo ? " [PULSE]" : "",
                   st.sem_motor ? " [TESTE SEM MOTOR]" : "");
+    Serial.printf("        CON1/GPIO27: nivel=%d bordas=%lu bordas/s=%.1f rejeitadas=%lu hz=%.1f periodo=%.0fus\n",
+                  gpio_get_level(static_cast<gpio_num_t>(cfg::PIN_ROTACAO)), static_cast<unsigned long>(st.bordas_total),
+                  st.bordas_por_s, static_cast<unsigned long>(st.rejeitadas), st.hz, st.periodo_us);
     if (st.web_override_remoto) Serial.println(F("        Comando local ativo: CMDs do S3 ignorados (use DEVOLVE_S3)"));
     Serial.printf("        Kp=%.4f Ki=%.4f ppr=%u duty_max=%.1f%% rpm_max=%.0f i_max=%.1fA%s\n", p.kp, p.ki, p.ppr,
                   p.duty_max, p.rpm_max, p.i_max_a,
@@ -118,6 +123,40 @@ void imprime_histograma() {
     }
 }
 
+/**
+ * CON1: diagnóstico do sinal de rotação no GPIO27, lido direto do registrador (não depende da captura MCPWM).
+ * Amostra o pino a cada 20 us por 200 ms e conta transições. Roda na tarefa de telemetria (núcleo 0):
+ * bloqueia esse núcleo por 200 ms, o que é aceito só neste comando de diagnóstico.
+ */
+void diagnostico_con1() {
+    constexpr uint32_t JANELA_US = 200000;  // us - duração da amostragem
+    constexpr uint32_t PASSO_US = 20;       // us - intervalo entre amostras
+    const gpio_num_t pino = static_cast<gpio_num_t>(cfg::PIN_ROTACAO);
+    uint32_t amostras = 0, baixas = 0, descidas = 0, subidas = 0;
+    int anterior = gpio_get_level(pino);
+    const int64_t t0 = esp_timer_get_time();
+    while (esp_timer_get_time() - t0 < JANELA_US) {
+        const int n = gpio_get_level(pino);
+        amostras++;
+        if (n == 0) baixas++;
+        if (anterior == 1 && n == 0) descidas++;
+        if (anterior == 0 && n == 1) subidas++;
+        anterior = n;
+        delayMicroseconds(PASSO_US);
+    }
+    const float pct_baixo = amostras > 0 ? 100.0f * static_cast<float>(baixas) / static_cast<float>(amostras) : 0.0f;
+    Serial.printf("CON1: amostras=%lu baixo=%.1f%% descidas=%lu subidas=%lu em 200 ms (= %.0f descidas/s)\n",
+                  static_cast<unsigned long>(amostras), pct_baixo, static_cast<unsigned long>(descidas),
+                  static_cast<unsigned long>(subidas), descidas * 5.0f);
+    if (descidas == 0 && pct_baixo > 99.0f) {
+        Serial.println(F("CON1: GPIO27 PRESO EM BAIXO -> U3 sempre aceso (Q3 sempre conduzindo: niveis do sensor acima do limiar do Q3)"));
+    } else if (descidas == 0 && pct_baixo < 1.0f) {
+        Serial.println(F("CON1: GPIO27 PRESO EM ALTO -> U3 nunca acende (sem sinal no CN1, Q3 nao conduz ou fio solto)"));
+    } else if (descidas > 0) {
+        Serial.println(F("CON1: ha pulsos no GPIO27. Compare descidas/s com bordas/s do STATUS (motor parado = ruido)"));
+    }
+}
+
 void envia(seguranca::TipoCmd tipo, float valor) {
     const seguranca::Comando c = {tipo, valor, false};
     if (!seguranca::enviar(c)) Serial.println(F("ERRO: fila de comandos cheia"));
@@ -136,6 +175,7 @@ void executa(char* linha) {
     using T = seguranca::TipoCmd;
 
     if (strcmp(linha, "STATUS") == 0) imprime_status();
+    else if (strcmp(linha, "CON1") == 0) diagnostico_con1();
     else if (strcmp(linha, "HEADER") == 0) imprime_cabecalho();
     else if (strcmp(linha, "STATS") == 0 && strcmp(arg, "ZERA") == 0) envia(T::STATS_ZERA, 0);
     else if (strcmp(linha, "STATS") == 0 && strcmp(arg, "HIST") == 0) imprime_histograma();

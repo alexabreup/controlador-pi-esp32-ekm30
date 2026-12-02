@@ -1,5 +1,5 @@
 /**
- * corrente - Corrente do motor pelo SCT-013 (GPIO34 = ADC1_CH6).
+ * corrente - Corrente do motor pelo SCT-013 (GPIO35 = ADC1_CH7).
  *
  * No ESP32 (ESP-IDF 4.4) o ADC com DMA só existe pelo I2S0 em modo ADC embutido.
  * O ADC amostra sozinho a ADC_TAXA_BRUTA_HZ (20 kHz); a tarefa de controle, a cada 5 ciclos

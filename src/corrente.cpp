@@ -15,7 +15,8 @@ namespace corrente {
 namespace {
 
 constexpr i2s_port_t PORTA_I2S = I2S_NUM_0;
-constexpr adc1_channel_t CANAL_ADC = ADC1_CHANNEL_6;  // GPIO34
+constexpr adc1_channel_t CANAL_ADC = ADC1_CHANNEL_7;  // GPIO35 (cfg::PIN_SCT013_ADC)
+static_assert(cfg::PIN_SCT013_ADC == 35, "CANAL_ADC precisa acompanhar cfg::PIN_SCT013_ADC");
 constexpr uint32_t US_POR_S = 1000000UL;
 
 struct Estado {
@@ -155,7 +156,7 @@ void processa(uint32_t agora_us) {
 Medida ler() {
     Estado& e = estado();
     if (cfg::SIMULAR_SCT) {
-        // BANCO_DE_PROVAS: GPIO34 sem sensor. Nível DC fixo em 1,65 V e corrente proporcional ao duty.
+        // BANCO_DE_PROVAS: GPIO35 sem sensor. Nível DC fixo em 1,65 V e corrente proporcional ao duty.
         // Tudo SIMULADO: a interface e o TEL só ocultam o SCT_INVALIDO neste modo.
         Medida m = {};
         m.i_rms_a = pwm_vr1::duty_atual() * cfg::SCT_SIM_A_POR_DUTY;

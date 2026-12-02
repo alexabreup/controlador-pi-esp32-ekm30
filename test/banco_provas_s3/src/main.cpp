@@ -4,9 +4,9 @@
  * O S3 fica no lado "vivo" (vermelho) da Folha D da placa de interface e enxerga só o que a placa
  * Electrolux real enxergaria. Não toca em rede elétrica.
  *  - lê o cursor W (GPIO4): posição do "botão" = W / C3+ (ratiométrico, como um potenciômetro);
- *  - simula a energização pelo relé K1 (GPIO7 = GPIO26 do DevKit), o boot da placa e a regra
+ *  - simula a energização pelo relé K1 (GPIO7 = GPIO13 (D13) do DevKit), o boot da placa e a regra
  *    "o botão precisa estar no zero ao energizar". Polaridade: o módulo de 4 relés do DevKit
- *    tem entrada IN ativa em nível BAIXO, então GPIO26 em BAIXO = K1 fechado = placa
+ *    tem entrada IN ativa em nível BAIXO, então GPIO13 (D13) em BAIXO = K1 fechado = placa
  *    energizada (o GPIO7 usa pull-up: ALTO ou fio ausente = K1 aberto = desenergizada);
  *  - simula a planta (primeira ordem) e gera o OP do sensor do CON1 (GPIO6, push-pull, ALTO = pulso),
  *    que chega ao GPIO27 do DevKit pelo Q3 e pelo U3 (sinal invertido: OP alto -> GPIO27 baixo);
@@ -179,7 +179,7 @@ void planta_tick(void*) {
         }
 
         // 1) Energização pelo relé K1: o módulo de relés do DevKit é ativo em nível BAIXO
-        //    (RELE_ATIVO_ALTO = false no include/config.h do nó). GPIO26 em BAIXO = K1 fechado
+        //    (RELE_ATIVO_ALTO = false no include/config.h do nó). GPIO13 (D13) em BAIXO = K1 fechado
         //    = placa energizada; ALTO ou fio ausente (pull-up) = K1 aberto = desenergizada.
         const bool energizada = g_rele_ignora || (gpio_get_level((gpio_num_t)cfg::PIN_RELE_IN) == 0);
         if (energizada && !energizada_ant) {  // acabou de energizar: boot do microcontrolador da placa
@@ -632,8 +632,8 @@ void setup() {
     pinMode(cfg::PIN_CON1_OP, OUTPUT);
     digitalWrite(cfg::PIN_CON1_OP, LOW);
 
-    // Comando do relé K1 (GPIO26 do DevKit, ligado ao GPIO7): o módulo de 4 relés tem entrada IN
-    // ativa em nível BAIXO (datasheet .docs/Four-Channel-Relay-Module-Datasheet.pdf). GPIO26 em
+    // Comando do relé K1 (GPIO13 (D13) do DevKit, ligado ao GPIO7): o módulo de 4 relés tem entrada IN
+    // ativa em nível BAIXO (datasheet .docs/Four-Channel-Relay-Module-Datasheet.pdf). GPIO13 (D13) em
     // BAIXO = K1 fechado = placa energizada; ALTO (ou fio ausente, com pull-up) = K1 aberto.
     pinMode(cfg::PIN_RELE_IN, INPUT_PULLUP);  // sem fio = nível ALTO = placa desenergizada (seguro)
     pinMode(cfg::PIN_PWM_IN, INPUT_PULLDOWN);   // sem fio = sem PWM (não flutua)

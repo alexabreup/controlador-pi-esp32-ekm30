@@ -610,6 +610,8 @@ void publica_snapshot(const rotacao::Leitura& rot, const corrente::Medida& cor,
     st.hz = rot.hz;
     st.periodo_us = rot.periodo_us;
     st.bordas_por_s = rot.bordas_por_s;
+    st.bordas_total = rot.bordas_total;
+    st.rejeitadas = rot.rejeitadas;
     st.rot_valida = rot.valida;
     st.duty_atual = pwm_vr1::duty_atual();
     st.duty_alvo = pwm_vr1::duty_alvo();

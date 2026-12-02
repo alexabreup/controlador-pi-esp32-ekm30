@@ -24,7 +24,7 @@ A spec está em `.kiro/specs/no-motor-ekm30/` (requisitos EARS, design, tarefas)
 |------|--------|---------|------------|
 | 25 | PWM do comando de velocidade (LEDC, 1 kHz, 12 bits) | saída | 470 Ω → LED do PC817 U2. Nível baixo = estado seguro. Cursor ≈ 4,9 V × duty |
 | 27 | Rotação (captura de período MCPWM, borda de descida) | entrada | Coletor do PC817 U3, pull-up externo 10 kΩ a 3,3 V. Sinal invertido |
-| 26 | Relé K1 | saída | Ativo BAIXO. GPIO26 = LOW fecha K1; padrão HIGH, desligado |
+| 13 | Relé K1 | saída | Ativo BAIXO. GPIO13 (D13) = LOW fecha K1; padrão HIGH, desligado |
 | 33 | Bomba peristáltica (MOSFET IRLZ44N) | saída | Ativo ALTO. Padrão: desligada |
 | 34 | SCT-013 condicionado (ADC1_CH6, I2S0 + DMA) | entrada | 1,65 V de polarização, 10 A/V com 3 voltas |
 | 16 / 17 | UART2 RX / TX para o ESP32-S3 | entrada / saída | 921600 bps 8N1, GND comum. O S3 usa TX = GPIO17 e RX = GPIO18 |
@@ -272,7 +272,41 @@ Um segundo ESP32-S3 roda um **banco de provas** que simula a placa da batedeira 
 5. **Falhas:** use `FALHA:nome` no S3 (consulte os nomes aceitos no firmware dele) e confira no DevKit as falhas sem rotação, sobre-rotação, perda de comunicação (desligue o fio do TX do S3: em 150 ms deve ir a FALHA com o bit 3) e o rearme só pela borda de subida do bit.
 6. Meça o determinismo com o enlace ativo (procedimento acima) e repita com `esp32dev_esptimer`.
 
-**Calibração e conferência de PPR (banco S3).** Use `PPR:1` nos dois lados como valor provisório. Em velocidade baixa e estável, compare no `STATUS` do S3 e no `STATUS` do DevKit a rpm, `Hz` e `bordas/s`. No teto de 6600 rpm, PPR=1 deve produzir aproximadamente 110 bordas/s (`Hz = rpm × PPR / 60`). Se divergir, corrija com `PPR:x` **nos dois lados** e repita. Nunca eleve `RPM_MAX` para mascarar sobre-rotação: verifique PPR divergente, ruído e a ligação do GPIO27. O comando de K1 é ativo baixo: GPIO26 LOW = fechado/energizado e HIGH = aberto/seguro.
+**Calibração e conferência de PPR (banco S3).** Use `PPR:1` nos dois lados como valor provisório. Em velocidade baixa e estável, compare no `STATUS` do S3 e no `STATUS` do DevKit a rpm, `Hz` e `bordas/s`. No teto de 6600 rpm, PPR=1 deve produzir aproximadamente 110 bordas/s (`Hz = rpm × PPR / 60`). Se divergir, corrija com `PPR:x` **nos dois lados** e repita. Nunca eleve `RPM_MAX` para mascarar sobre-rotação: verifique PPR divergente, ruído e a ligação do GPIO27. O comando de K1 é ativo baixo: GPIO13 (D13) LOW = fechado/energizado e HIGH = aberto/seguro.
+
+## Modo de apresentação (potenciômetro)
+
+Plano B enquanto o sinal de rotação do CON1 não estiver resolvido. O DevKit faz o papel do botão de velocidade (PWM no GPIO25 → U2 → cursor do VR1) e a placa original da EKM30 regula a rotação pelo próprio sensor (hipótese A9). O PI de rotação do DevKit **não** fecha a malha neste modo (o STATUS não mostra `[PI]`).
+
+**Preparação (com a rede desligada, plugue fora da tomada):**
+
+1. Desligue o fio do **OP** da borneira de 3 vias (GND / OP / +VCC) da placa de interface. Com o OP ligado, o sinal falso no GPIO27 dispara a sobre-rotação e abre o relé ao dar a partida (ver "Pendência do CON1"). Isso é só ligação física; o firmware não foi alterado.
+2. Uma pessoa com a mão no plugue ou na chave de corte durante toda a demonstração. **A bancada não tem DR**: ninguém toca na placa da EKM30 com a rede ligada.
+
+**Roteiro (console serial 115200 ou painel):**
+
+```
+SEMMOTOR:ON      # só com a máquina DESLIGADA: desliga apenas a falha "sem rotação" (sem OP não há rpm medida)
+LIGA             # duty 0 por 1 s, fecha o K1 (D13 em LOW), placa energizada
+NIVEL:1          # ... NIVEL:12  -> o DevKit posiciona o "botão"; a placa original regula a rotação
+PULSE:ON         # momentâneo, velocidade máxima; PULSE:OFF para voltar
+NIVEL:0
+DESLIGA          # rampa a 0, relé abre
+SEMMOTOR:OFF
+```
+
+**Proteções que continuam ativas:** relé K1 (abre em falha, emergência e DESLIGA), emergência (`EMERG`), homem-morto (2 s sem heartbeat do painel), regime 10/20 min, sobrecorrente pelo SCT-013 (GPIO35) e sobre-rotação. Fica desligada apenas a proteção de rotação zero (`SEMMOTOR:ON`); por isso a operação exige a pessoa no plugue.
+
+### Pendência do CON1 (medições de 02/12/2026)
+
+- OP do sensor no osciloscópio (referência duvidosa): dente-de-serra de 60 Hz, de cerca de 0,3 a 2,4 V.
+- GPIO27 contra o GND do DevKit: cerca de 1 V em repouso (faixa indefinida da entrada); o comando `CON1` mostra **PRESO EM BAIXO** (`baixo=100%`, 0 descidas em 200 ms).
+- Placa energizada pelo K1, duty 0, motor parado (`logs/diag_con1_20261202_184807_parado.txt`): GPIO27 preso em baixo, `bordas/s=0`, nenhuma sobre-rotação.
+- Ao dar partida no motor: o contador acumulou bordas (342, depois 448) com cerca de **50 % rejeitadas** pelo filtro de período (`rejeitadas=224`), e o firmware entrou em `SOBRE_ROTACAO` (rpm > `RPM_MAX` = 7000 com PPR = 1), abrindo o relé. Também houve bordas isoladas sem rede, no chaveamento do relé.
+- Interpretação: as bordas só aparecem com o motor/triac em operação e metade é rejeitada como pico curto, o que indica ruído do disparo do triac (síncrono com a rede, 120 eventos/s × 60 = 7200 rpm) e não pulso de rotação. O PPR real não pôde ser calibrado.
+- Correções propostas, ainda não testadas (com a rede desligada): 100 nF entre base e emissor do Q3 (lado vivo); 22 a 47 nF entre o GPIO27 e o GND do DevKit (lado SELV); definitivo: comparador LM393 com limiar entre os dois níveis do sensor, acionando o LED do U3.
+- A sobre-rotação abrindo o relé com sinal falso é evidência de que a proteção funciona; `RPM_MAX` não foi alterado.
+
 ## Primeiro teste, sem o motor (canal 1)
 
 1. Contatos do relé K1 **sem carga**. Alimente os 5,14 V do VR1 com fonte de bancada isolada (preferível) ou energize a placa só com DR de 30 mA, lâmpada em série e motor desconectado.

@@ -81,6 +81,8 @@ struct Status {
     float hz;
     float periodo_us;
     float bordas_por_s;
+    uint32_t bordas_total;   // bordas de descida no GPIO27 desde o boot (diagnóstico do CON1)
+    uint32_t rejeitadas;     // períodos rejeitados como ruído (diagnóstico do CON1)
     bool rot_valida;
     float duty_atual;
     float duty_alvo;

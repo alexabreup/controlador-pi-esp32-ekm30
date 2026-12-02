@@ -21,7 +21,7 @@ constexpr uint8_t PIN_PWM_VR1 = 25;    // Canal 1: PWM -> 470 ohm -> LED do PC81
 constexpr uint8_t PIN_ROTACAO = 27;    // Canal 2: transistor do PC817 U3 (pull-up externo 10k a 3,3 V). INVERTIDO
 // Módulo de 4 relés 5 V, entradas IN1..IN4 ativas em nível BAIXO (datasheet).
 // K1 é o único canal usado pelo controle da batedeira; os demais ficam reservados.
-constexpr uint8_t PIN_RELE_K1 = 26;    // IN1: alimentação da placa/motor
+constexpr uint8_t PIN_RELE_K1 = 13;    // IN1: alimentação da placa/motor (D13)
 constexpr uint8_t PIN_RELE_K2 = 18;    // IN2: reservado
 constexpr uint8_t PIN_RELE_K3 = 23;    // IN3: reservado
 constexpr uint8_t PIN_RELE_K4 = 32;    // IN4: reservado
@@ -31,7 +31,7 @@ constexpr uint8_t PIN_LED_AMARELO = 21;   // LED amarelo
 constexpr uint8_t PIN_LED_VERMELHO = 22;  // LED vermelho
 
 constexpr uint8_t PIN_BOMBA = 33;       // Bomba peristáltica: gate do MOSFET IRLZ44N, ativo ALTO
-constexpr uint8_t PIN_SCT013_ADC = 34;  // ADC1_CH6: sensor de corrente SCT-013
+constexpr uint8_t PIN_SCT013_ADC = 35;  // ADC1_CH7: sensor de corrente SCT-013 (montagem real no GPIO35)
 constexpr uint8_t PIN_UART2_RX = 16;    // UART2 <- ESP32-S3 supervisor
 constexpr uint8_t PIN_UART2_TX = 17;    // UART2 -> ESP32-S3 supervisor
 
@@ -189,7 +189,7 @@ constexpr uint32_t ROT_LACUNA_TICKS = (ROT_TIMEOUT_US / 1000UL) * (ROT_CLK_HZ / 
 constexpr uint32_t ROT_BORDAS_JANELA_CICLOS = CICLOS_POR_SEGUNDO;  // bordas/s calculadas a cada 1 s
 
 // ---------------------------------------------------------------------------
-// CORRENTE (SCT-013 condicionado, GPIO34 = ADC1_CH6, I2S0 em modo ADC com DMA)
+// CORRENTE (SCT-013 condicionado, GPIO35 = ADC1_CH7, I2S0 em modo ADC com DMA)
 // ---------------------------------------------------------------------------
 constexpr uint32_t ADC_TAXA_BRUTA_HZ = 20000;    // Hz - taxa real do I2S/ADC
 constexpr uint32_t ADC_DECIMACAO = 10;           // média de 10 amostras brutas
@@ -213,16 +213,16 @@ constexpr float I_MAX_PADRAO_A = 6.5f;           // A - coerente com 20-40 V e R
 constexpr float I_MAX_ABS_A = 20.0f;             // A - maior limite aceito
 constexpr float SCT_DC_NOMINAL_V = 1.65f;        // V - nível DC esperado do SCT condicionado
 constexpr float SCT_DC_TOLERANCIA_V = 0.5f;      // V - desvio maior que isso liga o bit "SCT inválido" (só informa)
-// SIMULAR_SCT: SÓ PARA BANCO_DE_PROVAS (GPIO34 sem sensor). true = DC fixo de 1,65 V, corrente = duty x SCT_SIM_A_POR_DUTY e
+// SIMULAR_SCT: SÓ PARA BANCO_DE_PROVAS (GPIO35 sem sensor). true = DC fixo de 1,65 V, corrente = duty x SCT_SIM_A_POR_DUTY e
 // SCT-013: o datasheet aceita modelos de saída de corrente (ex.: 0-50 mA) e de
 // tensão (0-1 V). O firmware recebe o sinal já condicionado e polarizado em
-// 1,65 V no GPIO34. O modelo instalado ainda precisa ser confirmado.
+// 1,65 V no GPIO35. O modelo instalado ainda precisa ser confirmado.
 constexpr bool SCT_SAIDA_TENSAO = true;          // PROVISÓRIO: modelo 0-10 A / 0-1 V
 constexpr float SCT_CORRENTE_NOMINAL_A = 10.0f;  // A, PROVISÓRIO
 constexpr float SCT_SAIDA_NOMINAL_V = 1.0f;      // V RMS, datasheet
 constexpr float SCT_GANHO_A_POR_V = SCT_CORRENTE_NOMINAL_A / SCT_SAIDA_NOMINAL_V;
 
-// false = medição real no GPIO34; true = corrente sintética somente no banco.
+// false = medição real no GPIO35; true = corrente sintética somente no banco.
 #ifndef SIMULAR_SCT_BANCO
 #define SIMULAR_SCT_BANCO 0
 #endif

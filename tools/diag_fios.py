@@ -1,4 +1,4 @@
-"""Diagnóstico de fiação DevKit (COM4) -> banco S3 (COM6): GPIO26->GPIO7, GPIO25->GPIO5, GPIO6->GPIO27."""
+"""Diagnóstico de fiação DevKit (COM4) -> banco S3 (COM6): GPIO13 (D13)->GPIO7, GPIO25->GPIO5, GPIO6->GPIO27."""
 import re
 import time
 

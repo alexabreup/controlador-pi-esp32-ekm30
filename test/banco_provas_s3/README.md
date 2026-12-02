@@ -5,7 +5,7 @@ Este firmware é o **S3-SIMULADOR-MOTOR**. Ele lê o cursor W, simula a planta d
 Firmware de teste. O S3 ocupa o lugar da placa Electrolux, no lado "vivo" (vermelho) da **Folha D** da placa de interface, e enxerga só o que a placa real enxergaria. Ele não controla motor e não é ligado à rede elétrica.
 
 - Lê o **cursor W** (GPIO4). A posição do "botão" é W / C3+, de forma ratiométrica, como um potenciômetro.
-- Simula a **energização pelo relé K1**: o GPIO7 lê o GPIO26 do DevKit, com **comando de K1 ativo em BAIXO (módulo de relés ativo em nível baixo)**: GPIO26 em LOW = relé fechado = placa energizada; HIGH (ou fio ausente, pull-up interno) = relé aberto. Simula também o boot da placa (300 ms) e a regra "o botão precisa estar no zero ao energizar", que a partida segura do DevKit precisa respeitar.
+- Simula a **energização pelo relé K1**: o GPIO7 lê o GPIO13 (D13) do DevKit, com **comando de K1 ativo em BAIXO (módulo de relés ativo em nível baixo)**: GPIO13 (D13) em LOW = relé fechado = placa energizada; HIGH (ou fio ausente, pull-up interno) = relé aberto. Simula também o boot da placa (300 ms) e a regra "o botão precisa estar no zero ao energizar", que a partida segura do DevKit precisa respeitar.
 - Simula a **planta** de primeira ordem (`K` em rpm por % de posição, `TAU` em s) e gera o **OP do sensor no CON1** (GPIO6, push-pull, ALTO = pulso). O sinal chega ao GPIO27 do DevKit pelo Q3 e pelo U3, invertido.
 - Opcional: lê o PWM direto do GPIO25 do DevKit (GPIO5), só para diagnóstico.
 - A UART do simulador começa desligada. `UART:ON` permanece somente para teste isolado do enlace; na montagem com dois S3 deve permanecer OFF, pois o MASTER é o único mestre UART.
@@ -22,13 +22,13 @@ O S3 **alimenta** o lado da placa e é a referência dele.
 | **3V3** | **+VCC do CON1** (R24 → anodo do U3) | alimentação do canal 2 |
 | **GND** | **GND do CON1** (emissor do Q3) | referência do canal 2 |
 | **GPIO6** | **OP do CON1** (→ R23 → base do Q3) | sinal do sensor do motor |
-| **GPIO7** | **GPIO26 do DevKit** (comando do relé K1) | "placa energizada": nível BAIXO = relé fechado (comando ativo em BAIXO, módulo de relés ativo em nível baixo); nível ALTO = aberto (opcional: `REL:IGNORA`) |
+| **GPIO7** | **GPIO13 (D13) do DevKit** (comando do relé K1) | "placa energizada": nível BAIXO = relé fechado (comando ativo em BAIXO, módulo de relés ativo em nível baixo); nível ALTO = aberto (opcional: `REL:IGNORA`) |
 | GPIO5 | GPIO25 do DevKit, direto | opcional, diagnóstico do PWM |
 | GPIO17 / GPIO18 | GPIO16 / GPIO17 do DevKit | opcional, UART (modo REMOTO) |
 
 Em resumo, C3− e GND do CON1 vão ao GND do S3, e C3+ e +VCC do CON1 vão ao 3V3 do S3.
 
-**Isolação.** Com o GPIO7 ligado ao GPIO26 do DevKit (ou com os dois USB no mesmo PC), os GNDs do S3 e do DevKit ficam unidos e a barreira dos PC817 não é exercitada. Para a simulação isso é aceitável. **Com a placa EKM30 real, nunca ligue o GND do DevKit à placa.**
+**Isolação.** Com o GPIO7 ligado ao GPIO13 (D13) do DevKit (ou com os dois USB no mesmo PC), os GNDs do S3 e do DevKit ficam unidos e a barreira dos PC817 não é exercitada. Para a simulação isso é aceitável. **Com a placa EKM30 real, nunca ligue o GND do DevKit à placa.**
 
 **Valores esperados com C3+ = 3,3 V** (W ≈ 0,953 × C3+ × duty):
 
@@ -43,7 +43,7 @@ Em resumo, C3− e GND do CON1 vão ao GND do S3, e C3+ e +VCC do CON1 vão ao 3
 
 O W real pode ficar um pouco diferente: o RC (47 kΩ / 1 µF, com R21 de 10 kΩ) carrega e descarrega por caminhos diferentes. A malha PI do DevKit corrige a diferença.
 
-**Relé K1 e GPIO26:** o módulo de 4 relés do DevKit é ativo em nível baixo. Relé **fechado** = GPIO26 em **LOW** (o DevKit só faz isso no LIGA, após a partida segura); relé **aberto** = GPIO26 em **HIGH** (estado de repouso, seguro, e também o nível lido pelo GPIO7 quando o fio está ausente).
+**Relé K1 e GPIO13 (D13):** o módulo de 4 relés do DevKit é ativo em nível baixo. Relé **fechado** = GPIO13 (D13) em **LOW** (o DevKit só faz isso no LIGA, após a partida segura); relé **aberto** = GPIO13 (D13) em **HIGH** (estado de repouso, seguro, e também o nível lido pelo GPIO7 quando o fio está ausente).
 
 ## Comandos (serial USB, 115200, uma linha por comando)
 
